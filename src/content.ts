@@ -11,6 +11,19 @@ import { Sidebar } from "./sidebar";
 import { icon } from "./ui";
 import buttonCss from "./button.css";
 
+const ACTION_LISTS = [
+  '[data-testid="repo-header-actions"]',
+  "ul.pagehead-actions",
+  ".pagehead-actions",
+];
+const HEADER_FALLBACKS = [
+  "#repository-container-header ul",
+  '[data-testid="repository-container-header"] .d-flex',
+  "#repository-container-header",
+  '[data-testid="repository-container-header"]',
+  "#repo-title-component",
+];
+
 if (!document.querySelector("gh-bookmarks")) {
   void start();
 }
@@ -33,6 +46,8 @@ async function start(): Promise<void> {
   let wrapper: HTMLElement | null = null;
   let lastUrl = "";
   let timer = 0;
+  let floating = false;
+  let floatTimer = 0;
 
   function isLanding(): boolean {
     return location.pathname.split("/").filter(Boolean).length === 2;
@@ -43,10 +58,20 @@ async function start(): Promise<void> {
     return repo && isRepositoryDocument(document, repo) ? repo : null;
   }
 
+  function firstVisible(selectors: string[]): HTMLElement | null {
+    for (const selector of selectors) {
+      const found = Array.from(
+        document.querySelectorAll<HTMLElement>(selector),
+      ).find((element) => element.getClientRects().length > 0);
+      if (found) return found;
+    }
+    return null;
+  }
+
   function target(): HTMLElement | null {
-    const known = document.querySelector<HTMLElement>(
-      '[data-testid="repo-header-actions"], ul.pagehead-actions, .pagehead-actions, #repository-container-header ul, [data-testid="repository-container-header"] .d-flex, #repository-container-header, [data-testid="repository-container-header"], #repo-title-component',
-    );
+    const list = firstVisible(ACTION_LISTS);
+    if (list || !isLanding()) return list;
+    const known = firstVisible(HEADER_FALLBACKS);
     if (known) return known;
     const heading = Array.from(
       document.querySelectorAll<HTMLElement>(
@@ -60,7 +85,15 @@ async function start(): Promise<void> {
     return (
       heading?.closest<HTMLElement>("header, .repohead, .pagehead") ??
       heading?.parentElement ??
-      null
+      (floating ? document.body : null)
+    );
+  }
+
+  function placed(): boolean {
+    return (
+      !!wrapper?.isConnected &&
+      !!action?.isConnected &&
+      wrapper.parentElement === target()
     );
   }
 
@@ -85,7 +118,7 @@ async function start(): Promise<void> {
   }
 
   function injectAction(): void {
-    const parent = current && isLanding() ? target() : null;
+    const parent = current ? target() : null;
     if (!parent) {
       clearAction();
       return;
@@ -97,7 +130,10 @@ async function start(): Promise<void> {
     clearAction();
     const list = parent.tagName === "UL";
     wrapper = document.createElement(list ? "li" : "span");
-    wrapper.className = "ghb-action-wrap";
+    wrapper.className =
+      parent === document.body
+        ? "ghb-action-wrap ghb-floating"
+        : "ghb-action-wrap";
     action = document.createElement("button");
     action.type = "button";
     action.className = "ghb-action";
@@ -138,34 +174,30 @@ async function start(): Promise<void> {
     lastUrl = url;
     current = repo;
     if (changed) sidebar.setCurrent(repo);
-    if (
-      changed ||
-      (current &&
-        isLanding() &&
-        (!wrapper?.isConnected || !action?.isConnected))
-    )
-      injectAction();
+    if (changed) {
+      floating = false;
+      window.clearTimeout(floatTimer);
+      floatTimer = 0;
+    }
+    if (changed || (current && !placed())) injectAction();
+    if (current && isLanding() && !placed() && !floating && !floatTimer)
+      floatTimer = window.setTimeout(() => {
+        floatTimer = 0;
+        floating = true;
+        refresh();
+      }, 2500);
   }
 
   function schedule(): void {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(refresh, 90);
+    if (timer) return;
+    timer = window.setTimeout(() => {
+      timer = 0;
+      refresh();
+    }, 90);
   }
 
   refresh();
-  const observer = new MutationObserver((mutations) => {
-    if (
-      location.href !== lastUrl ||
-      (current && isLanding() && !wrapper?.isConnected) ||
-      mutations.some(
-        (change) =>
-          change.target instanceof HTMLElement &&
-          (change.target.id === "repository-container-header" ||
-            change.target.classList.contains("pagehead-actions")),
-      )
-    )
-      schedule();
-  });
+  const observer = new MutationObserver(schedule);
   observer.observe(document.body, { childList: true, subtree: true });
   for (const name of [
     "turbo:load",
@@ -196,6 +228,8 @@ async function start(): Promise<void> {
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     observer.disconnect();
+    window.clearTimeout(timer);
+    window.clearTimeout(floatTimer);
     sidebar.destroy();
     clearAction();
     buttonStyle.remove();

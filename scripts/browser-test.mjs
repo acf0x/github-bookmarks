@@ -155,6 +155,12 @@ try {
   await page.waitForFunction(() => !document.querySelector(".ghb-action"));
   assert.equal(await page.locator("gh-bookmarks").count(), 1);
   await page.evaluate(() => {
+    document.querySelector("#repository-container-header").innerHTML =
+      '<h1>acme / other</h1><ul class="pagehead-actions"><li><button>Star</button></li></ul>';
+  });
+  await page.locator("ul.pagehead-actions .ghb-action").waitFor();
+  assert.equal(await page.locator(".ghb-action").count(), 1);
+  await page.evaluate(() => {
     history.pushState({}, "", "/acme/projects");
     dispatchEvent(new Event("soft-nav:end"));
   });
@@ -169,6 +175,24 @@ try {
     dispatchEvent(new Event("soft-nav:end"));
   });
   await page.locator(".ghb-action").waitFor();
+  await page.evaluate(() => {
+    document.head.insertAdjacentHTML(
+      "beforeend",
+      '<meta name="octolytics-dimension-repository_nwo" content="acme/other" />',
+    );
+    document.querySelector("#repository-container-header").remove();
+    document.querySelector("main").replaceChildren();
+  });
+  await page.locator(".ghb-floating .ghb-action").waitFor();
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "afterbegin",
+      '<header id="repository-container-header"><ul class="pagehead-actions"><li><button>Star</button></li></ul></header>',
+    );
+  });
+  await page.locator("ul.pagehead-actions .ghb-action").waitFor();
+  await page.waitForFunction(() => !document.querySelector(".ghb-floating"));
+  assert.equal(await page.locator(".ghb-action").count(), 1);
   const search = page.locator("gh-bookmarks").locator('input[type="search"]');
   await search.fill("other");
   assert.equal(

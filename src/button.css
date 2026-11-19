@@ -4,6 +4,16 @@
   margin-inline-start: 8px;
   list-style: none;
 }
+.ghb-action-wrap.ghb-floating {
+  position: fixed;
+  top: 76px;
+  right: 20px;
+  z-index: 2147483000;
+  margin: 0;
+}
+.ghb-floating .ghb-action {
+  box-shadow: 0 2px 12px #0003;
+}
 .ghb-action {
   display: inline-flex;
   align-items: center;
