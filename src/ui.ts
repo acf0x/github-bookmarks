@@ -7,14 +7,15 @@ const paths: Record<string, string> = {
   chevron: "m5 3 5 5-5 5",
   settings:
     "M2 4h7m3 0h2M2 12h2m3 0h7M9 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0ZM4 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z",
-  sun: "M7.5 1v2m0 9v2M1 7.5h2m9 0h2M3 3l1.5 1.5m6 6L12 12M12 3l-1.5 1.5m-6 6L3 12M10 7.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z",
+  sun: "M8 1.5v2m0 9v2M1.5 8h2m9 0h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z",
   edit: "M11 2.5 13.5 5 5.5 13H3v-2.5L11 2.5Z",
   trash: "M3 4h9m-7-2h5m1 2-.5 10h-6L4 4m2 2v6m3-6v6",
   up: "m3 10 4.5-5L12 10",
   down: "m3 5 4.5 5L12 5",
   grip: "M5 4h.01M10 4h.01M5 8h.01M10 8h.01M5 12h.01M10 12h.01",
   plus: "M8 2v12M2 8h12",
-  arrow: "M3 8h10m-4-4 4 4-4 4",
+  "arrow-left": "M13 8H3m4-4L3 8l4 4",
+  "arrow-right": "M3 8h10m-4-4 4 4-4 4",
 };
 
 export function icon(name: string, size = 16): SVGSVGElement {
@@ -32,6 +33,10 @@ export function icon(name: string, size = 16): SVGSVGElement {
   path.setAttribute("d", paths[name] ?? paths.bookmark ?? "");
   svg.append(path);
   return svg;
+}
+
+export function setIcon(target: HTMLElement, name: string): void {
+  target.querySelector("svg")?.replaceWith(icon(name));
 }
 
 export function button(

@@ -7,7 +7,7 @@ import {
   type State,
 } from "./domain";
 import { send } from "./client";
-import { button, icon } from "./ui";
+import { button, icon, setIcon } from "./ui";
 import styleText from "./sidebar.css";
 
 export class Sidebar {
@@ -80,7 +80,7 @@ export class Sidebar {
       "click",
       () => void this.setSettings({ pinned: !this.settings.pinned }),
     );
-    const side = button("Move sidebar to left", "arrow");
+    const side = button("Move sidebar to left", "arrow-left");
     side.classList.add("side-toggle");
     side.addEventListener(
       "click",
@@ -267,8 +267,14 @@ export class Sidebar {
     const themeButton = this.root.querySelector<HTMLButtonElement>(
       '[data-action="theme"]',
     );
-    if (themeButton)
-      themeButton.title = `Theme: ${this.settings.theme}. Click to switch light/dark`;
+    if (themeButton) {
+      const next = this.host.dataset.theme === "dark" ? "light" : "dark";
+      themeButton.title = `Switch to ${next} theme`;
+      themeButton.setAttribute(
+        "aria-pressed",
+        String(this.host.dataset.theme === "dark"),
+      );
+    }
     const resize = this.root.querySelector<HTMLElement>(".resize");
     resize?.setAttribute("aria-valuenow", String(this.settings.width));
     resize?.setAttribute("aria-valuetext", `${this.settings.width} pixels`);
@@ -283,11 +289,15 @@ export class Sidebar {
     );
     const sideButton =
       this.root.querySelector<HTMLButtonElement>(".side-toggle");
-    if (sideButton)
-      sideButton.setAttribute(
-        "aria-label",
-        `Move sidebar to ${this.settings.side === "left" ? "right" : "left"}`,
-      );
+    if (sideButton) {
+      const target = this.settings.side === "left" ? "right" : "left";
+      sideButton.setAttribute("aria-label", `Move sidebar to ${target}`);
+      sideButton.title = `Move sidebar to ${target}`;
+      if (sideButton.dataset.target !== target) {
+        sideButton.dataset.target = target;
+        setIcon(sideButton, `arrow-${target}`);
+      }
+    }
     document.documentElement.style.paddingLeft =
       this.settings.open &&
       this.settings.pinned &&

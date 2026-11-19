@@ -251,6 +251,9 @@ try {
     () => document.querySelector("gh-bookmarks").dataset.theme,
   );
   await edge.click();
+  await page.addStyleTag({
+    content: ":root{--bgColor-default:#ff0000;--fgColor-default:#00ff00}",
+  });
   await bar.getByRole("button", { name: "Change theme" }).click();
   assert.notEqual(
     await page.evaluate(
@@ -258,6 +261,23 @@ try {
     ),
     themeBefore,
   );
+  const panelBackground = () =>
+    page.evaluate(
+      () =>
+        getComputedStyle(
+          document
+            .querySelector("gh-bookmarks")
+            .shadowRoot.querySelector(".panel"),
+        ).backgroundColor,
+    );
+  const palette = { dark: "rgb(13, 17, 23)", light: "rgb(255, 255, 255)" };
+  assert.equal(
+    await panelBackground(),
+    themeBefore === "dark" ? palette.light : palette.dark,
+  );
+  await bar.getByRole("button", { name: "Change theme" }).click();
+  assert.equal(await panelBackground(), palette[themeBefore]);
+  await bar.getByRole("button", { name: "Change theme" }).click();
   page.once("dialog", (dialog) => dialog.accept("Renamed repo"));
   await bar
     .getByRole("button", { name: /^Rename/ })
