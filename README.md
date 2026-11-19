@@ -46,9 +46,32 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 - Drag the edge handle up or down to reposition it. Drag it across the middle of the screen to dock the sidebar on the other side.
 - Use the pencil on a saved row to give it a custom name; an empty name restores the default.
 - Use the plus in the **Saved repositories** header to create folders. Assign a repository with the row's folder selector or by dragging it onto a folder, and expand or collapse folders with their arrow.
-- The sun/moon button in the footer switches between light and dark; the sliders button opens Enterprise host settings.
+- The sun button in the footer switches between light and dark. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
+- The sliders button in the footer opens **Settings & data**: export the list as a JSON file, import a JSON file, or edit the whole list as JSON and **Apply (replace)** or **Merge** it. A link there opens Enterprise host settings.
 - Search by owner, repository name, or hostname. Drag rows to reorder them, or use each row's **Move up** and **Move down** buttons with the keyboard. Links keep normal browser behavior, including open in a new tab.
-- The extension toolbar icon opens Enterprise host settings.
+- The extension toolbar icon opens Enterprise host settings, which also has **Export JSON** and **Import & merge / replace** for backups.
+- The **Add favorite** button is placed next to GitHub's Star and Fork buttons on a repository's main page. If GitHub's header cannot be found, a floating button appears instead after a short delay.
+
+### Edit the list as JSON
+
+The JSON editor and the exported file share one format. Only `url` is required per bookmark; folders are referenced by name and are created on import when missing. A plain array of URLs also works. Invalid entries are reported with their position and nothing is imported.
+
+```json
+{
+  "version": 1,
+  "folders": ["live-azure"],
+  "bookmarks": [
+    {
+      "url": "https://github.com/acme/tool",
+      "label": "Tool",
+      "folder": "live-azure"
+    },
+    { "url": "https://github.com/acme/other" }
+  ]
+}
+```
+
+**Apply (replace)** makes the list match the JSON exactly and asks before removing saved repositories. **Merge** keeps the current list and adds or updates the entries in the JSON. Enterprise host permissions are not part of the file; add hosts in the options page.
 
 ### Add GitHub Enterprise Server
 

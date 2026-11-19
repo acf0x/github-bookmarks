@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fix the theme (sun) button: the sidebar used GitHub's CSS variables, so GitHub's mode always won. It now has its own light and dark palettes and the sun icon is centered.
+- Fix the settings button, which silently did nothing in content scripts. It now opens a **Settings & data** view in the sidebar, with a button for Enterprise host settings.
+- Add JSON export, JSON import, and an in-sidebar JSON editor with replace and merge. The options page gets a matching backup card.
+- Fix the side-toggle arrow: it now points toward the side the sidebar will move to, and its tooltip updates.
+- Fix the **Add favorite** button not appearing: it is now placed next to Star/Fork, re-placed when GitHub re-renders its header, and falls back to a floating button.
+- Stop key presses inside the sidebar from triggering GitHub's keyboard shortcuts.
+
 ## 0.2.0 — 2026-11-19
 
 - Add a footer theme switch (light/dark); Enterprise host settings now use a distinct sliders icon.

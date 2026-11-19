@@ -56,6 +56,12 @@ GitHub.com uses a manifest content script. GHES hosts are registered dynamically
 
 The content script mounts one closed Shadow DOM sidebar per page. The closed tree limits direct access to cross-host bookmark names from page scripts, though a rendered sidebar is not a hard security boundary against the host page. It watches GitHub navigation events and a debounced DOM observer for repository header replacement. The compact repository action is inserted into the existing action list where available, with a repository-header fallback. It never calls GitHub's native Star control. Search, reordering, docking, pinning, and resizing are local UI operations; persistent changes go through the background context.
 
+The repository action is placed by trying targets in priority order, and each must be visible: GitHub's `repo-header-actions` list (or the legacy `pagehead-actions` list) first on any repository page, then header and heading fallbacks on a repository's main page only. The page is re-checked whenever the DOM changes, so a header that renders late, or is re-rendered, is picked up and the button is moved to the best target. If nothing is found within 2.5 seconds on a repository's main page, a floating button is used until a native target appears.
+
+## Backup format
+
+[transfer.ts](../src/transfer.ts) converts between stored state and a JSON document: `{ version, folders: string[], bookmarks: [{ url, label?, folder?, addedAt }] }`. Folders are referenced by name, so a file is portable between profiles. `parseBackup` accepts that document, an object with only `bookmarks`, or a bare array of URLs or entries. It validates every repository through `parseRepository`, deduplicates by identity, enforces limits (5000 bookmarks, 500 folders, 2 MB of text), and rejects the whole payload on the first invalid entry with its position. `applyBackup` either replaces the list (reusing existing folder IDs by name) or merges into it. The sidebar and options page send the raw text with an `import` message; the background parses it again, so validation does not rely on the sender.
+
 ## Trust boundaries
 
 - The background context validates message shapes and rejects messages from outside the extension or an unapproved page origin. A toggle can only name a repository on the sending page's origin.

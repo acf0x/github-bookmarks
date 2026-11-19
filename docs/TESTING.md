@@ -10,7 +10,7 @@ npm run test:browser
 npx -y web-ext lint --source-dir dist-firefox
 ```
 
-The unit tests cover repository identity, URL normalization, host validation, storage mutation ordering, settings, and message shapes. The Chromium browser script loads the unpacked package in an isolated profile and checks the button, sidebar, navigation, header fallback, cross-tab state, theme, and a synthetic GHES host. The Firefox build has been loaded as a temporary add-on with `web-ext run`; `web-ext lint` validates its manifest. Current evidence belongs to version 0.1.0 and should be rerun for later changes.
+The unit tests cover repository identity, URL normalization, host validation, storage mutation ordering, settings, message shapes, and JSON backup parsing, replace/merge semantics, and import rejection. The browser script also checks that the theme toggle wins over GitHub's own CSS variables, the side-toggle arrow direction, the settings view (JSON editor, merge, export download, Enterprise link), the options page export, button placement on repository subpages, and the floating fallback. The Chromium browser script loads the unpacked package in an isolated profile and checks the button, sidebar, navigation, header fallback, cross-tab state, theme, and a synthetic GHES host. The Firefox build has been loaded as a temporary add-on with `web-ext run`; `web-ext lint` validates its manifest. Current evidence belongs to version 0.1.0 and should be rerun for later changes.
 
 The status frame uses mdxcn's [GraphCheck Markdown representation](https://mdxcn.dev/docs/graph-check); an open box is intentionally not a passed test.
 
