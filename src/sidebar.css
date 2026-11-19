@@ -7,6 +7,7 @@
   --accent: #0969da;
   --hover: #eaeef2;
   --focus: #0969da;
+  --danger: #d1242f;
   all: initial;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--text);
@@ -26,6 +27,7 @@
   --accent: #4493f8;
   --hover: #22272e;
   --focus: #4493f8;
+  --danger: #f85149;
   color-scheme: dark;
 }
 :host *,
@@ -377,6 +379,103 @@ a:focus-visible,
   background: var(--bg);
   color: var(--muted);
   font-size: 10px;
+}
+.settings-view {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.settings-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 19px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.settings-body h3 {
+  margin: 18px 0 8px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.settings-body .hint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.push-end {
+  margin-inline-start: auto;
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--subtle);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.text-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.text-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.text-button.primary:hover {
+  opacity: 0.88;
+  color: var(--bg);
+}
+.json-editor {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--subtle);
+  color: var(--text);
+  font:
+    11px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  resize: vertical;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.json-editor:focus {
+  border-color: var(--focus);
+  outline: 2px solid color-mix(in srgb, var(--focus) 25%, transparent);
+}
+.form-status {
+  min-height: 18px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.form-status[data-state="error"] {
+  color: var(--danger);
 }
 .empty {
   margin: 28px 18px;

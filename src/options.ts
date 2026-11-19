@@ -2,6 +2,9 @@ import { normalizeHostname } from "./domain";
 import { hostPattern } from "./hosts";
 import { send } from "./client";
 import type { State } from "./domain";
+import { MAX_IMPORT_CHARS, formatBackup } from "./transfer";
+import type { ImportMode } from "./transfer";
+import { downloadText, pickTextFile } from "./ui";
 
 const form = document.querySelector<HTMLFormElement>("#host-form")!;
 const input = document.querySelector<HTMLInputElement>("#host")!;
@@ -66,3 +69,51 @@ form.addEventListener("submit", async (event) => {
 void render().catch((error) => {
   status.textContent = String(error);
 });
+
+const backupStatus = document.querySelector<HTMLElement>("#backup-status")!;
+
+document.querySelector("#export")!.addEventListener("click", async () => {
+  try {
+    const state = await send<State>({ type: "state" });
+    downloadText(
+      document.body,
+      `github-bookmarks-${new Date().toISOString().slice(0, 10)}.json`,
+      formatBackup(state.bookmarks, state.folders),
+    );
+    backupStatus.textContent = `Exported ${state.bookmarks.length} bookmarks.`;
+  } catch (error) {
+    backupStatus.textContent = String(error);
+  }
+});
+
+async function importFile(mode: ImportMode): Promise<void> {
+  try {
+    const file = await pickTextFile(document.body);
+    if (!file) return;
+    if (file.size > MAX_IMPORT_CHARS * 2) {
+      backupStatus.textContent = "That file is too large to import.";
+      return;
+    }
+    if (
+      mode === "replace" &&
+      !confirm(`Replace your current list with the contents of ${file.name}?`)
+    )
+      return;
+    const result = await send<{ bookmarks: number; folders: number }>({
+      type: "import",
+      json: await file.text(),
+      mode,
+    });
+    backupStatus.textContent = `${mode === "merge" ? "Merged" : "Imported"}: ${result.bookmarks} bookmarks, ${result.folders} folders.`;
+  } catch (error) {
+    backupStatus.textContent =
+      error instanceof Error ? error.message : String(error);
+  }
+}
+
+document
+  .querySelector("#import-merge")!
+  .addEventListener("click", () => void importFile("merge"));
+document
+  .querySelector("#import-replace")!
+  .addEventListener("click", () => void importFile("replace"));

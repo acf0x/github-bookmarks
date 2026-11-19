@@ -1,4 +1,5 @@
 import type { Settings } from "./domain";
+import { MAX_IMPORT_CHARS, type ImportMode } from "./transfer";
 
 export type Message =
   | { type: "state" }
@@ -10,6 +11,8 @@ export type Message =
   | { type: "remove-folder"; id: string }
   | { type: "move-folder"; id: string; folderId: string | null }
   | { type: "settings"; patch: Partial<Settings> }
+  | { type: "import"; json: string; mode: ImportMode }
+  | { type: "open-options" }
   | { type: "add-host"; host: string }
   | { type: "remove-host"; host: string };
 
@@ -96,6 +99,14 @@ export function validateMessage(value: unknown): Message | null {
         return null;
       return { type: "settings", patch: patch as Partial<Settings> };
     }
+    case "import":
+      return typeof data.json === "string" &&
+        data.json.length <= MAX_IMPORT_CHARS &&
+        (data.mode === "merge" || data.mode === "replace")
+        ? { type: "import", json: data.json, mode: data.mode }
+        : null;
+    case "open-options":
+      return { type: "open-options" };
     case "add-host":
     case "remove-host":
       return typeof data.host === "string" && data.host.length < 254

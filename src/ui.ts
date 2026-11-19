@@ -14,6 +14,8 @@ const paths: Record<string, string> = {
   down: "m3 5 4.5 5L12 5",
   grip: "M5 4h.01M10 4h.01M5 8h.01M10 8h.01M5 12h.01M10 12h.01",
   plus: "M8 2v12M2 8h12",
+  download: "M8 2v8m-3-3 3 3 3-3M3 13h10",
+  upload: "M8 10V2M5 5l3-3 3 3M3 13h10",
   "arrow-left": "M13 8H3m4-4L3 8l4 4",
   "arrow-right": "M3 8h10m-4-4 4 4-4 4",
 };
@@ -51,4 +53,39 @@ export function button(
   element.title = label;
   element.append(icon(iconName));
   return element;
+}
+
+export function downloadText(
+  parent: ParentNode,
+  filename: string,
+  text: string,
+): void {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.hidden = true;
+  parent.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function pickTextFile(parent: ParentNode): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.hidden = true;
+    const done = (file: File | null) => {
+      input.remove();
+      resolve(file);
+    };
+    input.addEventListener("change", () => done(input.files?.[0] ?? null));
+    input.addEventListener("cancel", () => done(null));
+    parent.append(input);
+    input.click();
+  });
 }

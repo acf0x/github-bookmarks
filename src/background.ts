@@ -2,6 +2,7 @@ import { normalizeHostname, parseRepository } from "./domain";
 import { addHost, hostPattern, reconcileHosts, removeHost } from "./hosts";
 import { validateMessage } from "./messages";
 import {
+  importBackup,
   initializeStore,
   readState,
   renameBookmark,
@@ -90,6 +91,16 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           break;
         case "settings":
           respond({ ok: true, data: await updateSettings(message.patch) });
+          break;
+        case "import":
+          respond({
+            ok: true,
+            data: await importBackup(message.json, message.mode),
+          });
+          break;
+        case "open-options":
+          await chrome.runtime.openOptionsPage();
+          respond({ ok: true });
           break;
         case "add-host":
           respond({ ok: true, data: await addHost(message.host) });

@@ -9,6 +9,7 @@ import {
   type Settings,
   type State,
 } from "./domain";
+import { applyBackup, parseBackup, type ImportMode } from "./transfer";
 
 export async function readState(): Promise<State> {
   const data = await chrome.storage.local.get([
@@ -119,6 +120,22 @@ export async function reorderBookmark(
     const next = moveBookmark(bookmarks, id, targetId);
     if (next !== bookmarks) await chrome.storage.local.set({ bookmarks: next });
     return next;
+  });
+}
+
+export async function importBackup(
+  json: string,
+  mode: ImportMode,
+): Promise<{ bookmarks: number; folders: number }> {
+  const parsed = parseBackup(json);
+  return serialize(async () => {
+    const current = await readState();
+    const next = applyBackup(current, parsed, mode);
+    await chrome.storage.local.set({
+      bookmarks: next.bookmarks,
+      folders: next.folders,
+    });
+    return { bookmarks: next.bookmarks.length, folders: next.folders.length };
   });
 }
 

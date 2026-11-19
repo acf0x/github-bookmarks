@@ -1,0 +1,152 @@
+import { expect, it } from "vitest";
+import { parseRepository, type Bookmark } from "../src/domain";
+import {
+  applyBackup,
+  createBackup,
+  formatBackup,
+  parseBackup,
+} from "../src/transfer";
+
+function bookmark(url: string, extra: Partial<Bookmark> = {}): Bookmark {
+  const repo = parseRepository(url);
+  if (!repo) throw new Error("bad url");
+  return { ...repo, addedAt: 1, ...extra };
+}
+
+const folders = [{ id: "f1", name: "live" }];
+const bookmarks = [
+  bookmark("https://github.com/acme/tool", { label: "Tool", folderId: "f1" }),
+  bookmark("https://github.com/acme/other"),
+];
+
+it("exports folder names, labels and timestamps", () => {
+  expect(createBackup(bookmarks, folders)).toEqual({
+    version: 1,
+    folders: ["live"],
+    bookmarks: [
+      {
+        url: "https://github.com/acme/tool",
+        label: "Tool",
+        folder: "live",
+        addedAt: 1,
+      },
+      { url: "https://github.com/acme/other", addedAt: 1 },
+    ],
+  });
+  expect(formatBackup(bookmarks, folders).endsWith("}\n")).toBe(true);
+});
+
+it("round-trips an export through parse and replace", () => {
+  const parsed = parseBackup(formatBackup(bookmarks, folders));
+  const result = applyBackup({ bookmarks: [], folders: [] }, parsed, "replace");
+  expect(result.folders).toHaveLength(1);
+  expect(result.bookmarks.map((item) => item.id)).toEqual(
+    bookmarks.map((item) => item.id),
+  );
+  expect(result.bookmarks[0]).toMatchObject({
+    label: "Tool",
+    folderId: result.folders[0]?.id,
+    addedAt: 1,
+  });
+});
+
+it("accepts hand written lists of URLs, bare arrays and implicit folders", () => {
+  const plain = parseBackup(
+    JSON.stringify([
+      "https://github.com/a/b",
+      { url: "https://github.com/c/d" },
+    ]),
+  );
+  expect(plain.bookmarks.map((item) => item.repo.name)).toEqual(["b", "d"]);
+  const result = applyBackup(
+    { bookmarks: [], folders: [] },
+    parseBackup(
+      JSON.stringify({
+        bookmarks: [{ url: "https://github.com/a/b", folder: "Infra" }],
+      }),
+    ),
+    "replace",
+    50,
+    () => "new-id",
+  );
+  expect(result.folders).toEqual([{ id: "new-id", name: "Infra" }]);
+  expect(result.bookmarks[0]).toMatchObject({
+    folderId: "new-id",
+    addedAt: 50,
+  });
+});
+
+it("reports invalid input with a position", () => {
+  expect(() => parseBackup("{nope")).toThrow(/Invalid JSON/);
+  expect(() => parseBackup("{}")).toThrow(/"bookmarks" array/);
+  expect(() =>
+    parseBackup('{"bookmarks":["https://github.com/a/b","x"]}'),
+  ).toThrow(/bookmarks\[1\]/);
+  expect(() =>
+    parseBackup('{"bookmarks":[{"url":"https://github.com/a/b","folder":5}]}'),
+  ).toThrow(/bookmarks\[0\]\.folder/);
+  expect(() => parseBackup('{"bookmarks":[],"folders":[""]}')).toThrow(
+    /folders\[0\]/,
+  );
+});
+
+it("deduplicates repositories regardless of case and ignores blank folders", () => {
+  const parsed = parseBackup(
+    JSON.stringify([
+      { url: "https://github.com/Acme/Tool", label: "first", folder: "" },
+      { url: "https://github.com/acme/tool", label: "second" },
+    ]),
+  );
+  expect(parsed.bookmarks).toHaveLength(1);
+  expect(parsed.bookmarks[0]).toMatchObject({ label: "first" });
+  expect(parsed.bookmarks[0]?.folder).toBeUndefined();
+});
+
+it("replaces the whole list but keeps folder identities by name", () => {
+  const parsed = parseBackup(
+    JSON.stringify({
+      folders: ["live", "new"],
+      bookmarks: [{ url: "https://github.com/acme/tool", folder: "live" }],
+    }),
+  );
+  const result = applyBackup(
+    { bookmarks, folders },
+    parsed,
+    "replace",
+    9,
+    () => "n",
+  );
+  expect(result.bookmarks).toHaveLength(1);
+  expect(result.folders).toEqual([
+    { id: "f1", name: "live" },
+    { id: "n", name: "new" },
+  ]);
+  expect(result.bookmarks[0]).toMatchObject({ folderId: "f1", addedAt: 1 });
+});
+
+it("merges without losing existing bookmarks and updates labels", () => {
+  const parsed = parseBackup(
+    JSON.stringify({
+      bookmarks: [
+        {
+          url: "https://github.com/acme/other",
+          label: "Renamed",
+          folder: "live",
+        },
+        { url: "https://github.com/acme/added" },
+      ],
+    }),
+  );
+  const result = applyBackup({ bookmarks, folders }, parsed, "merge", 7);
+  expect(result.bookmarks.map((item) => item.name)).toEqual([
+    "tool",
+    "other",
+    "added",
+  ]);
+  expect(result.bookmarks[1]).toMatchObject({
+    label: "Renamed",
+    folderId: "f1",
+  });
+  expect(result.bookmarks[2]).toMatchObject({ addedAt: 7 });
+  expect(result.folders).toEqual(folders);
+});

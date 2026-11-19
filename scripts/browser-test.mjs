@@ -294,6 +294,65 @@ try {
   await bar.locator(".folder-items .bookmark-row").first().waitFor();
   await bar.locator(".folder-toggle", { hasText: "Infra" }).click();
   assert.equal(await bar.locator(".folder-items .bookmark-row").count(), 0);
+
+  const arrow = () => bar.locator(".side-toggle path").getAttribute("d");
+  const leftArrow = "M13 8H3m4-4L3 8l4 4";
+  const rightArrow = "M3 8h10m-4-4 4 4-4 4";
+  assert.equal(await arrow(), leftArrow);
+  await bar.getByRole("button", { name: "Move sidebar to left" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("gh-bookmarks").dataset.side === "left",
+  );
+  assert.equal(await arrow(), rightArrow);
+  assert.equal(
+    await bar.locator(".side-toggle").getAttribute("title"),
+    "Move sidebar to right",
+  );
+  await bar.getByRole("button", { name: "Move sidebar to right" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("gh-bookmarks").dataset.side === "right",
+  );
+  assert.equal(await arrow(), leftArrow);
+
+  await bar.getByRole("button", { name: "Settings and data" }).click();
+  const editor = bar.getByLabel("Bookmarks as JSON");
+  const exported = JSON.parse(await editor.inputValue());
+  assert.equal(exported.version, 1);
+  assert.equal(
+    exported.bookmarks.some((item) => item.url.endsWith("/acme/tool")),
+    true,
+  );
+  await editor.fill("{ not json");
+  await bar.getByRole("button", { name: "Merge" }).click();
+  assert.match(await bar.locator(".form-status").innerText(), /Invalid JSON/);
+  await editor.fill(
+    JSON.stringify([
+      "https://github.com/acme/imported",
+      { url: "https://github.com/acme/second", folder: "Imported" },
+    ]),
+  );
+  await bar.getByRole("button", { name: "Merge" }).click();
+  await bar.locator(".form-status", { hasText: "Merged" }).waitFor();
+  const merged = JSON.parse(await editor.inputValue());
+  assert.deepEqual(
+    merged.bookmarks.map((item) => item.url.split("/").pop()).slice(-2),
+    ["imported", "second"],
+  );
+  assert.equal(merged.folders.includes("Imported"), true);
+  const download = page.waitForEvent("download");
+  await bar.getByRole("button", { name: "Export JSON" }).click();
+  assert.match(
+    (await download).suggestedFilename(),
+    /^github-bookmarks-.*\.json$/,
+  );
+  const [optionsTab] = await Promise.all([
+    context.waitForEvent("page"),
+    bar.getByRole("button", { name: "Manage Enterprise hosts" }).click(),
+  ]);
+  await optionsTab.waitForURL(`chrome-extension://${extensionId}/options.html`);
+  await optionsTab.close();
+  await bar.getByRole("button", { name: "Back to bookmarks" }).click();
+  await bar.locator(".bookmark-row", { hasText: "acme / imported" }).waitFor();
   await bar.getByRole("button", { name: "Close sidebar" }).click();
 
   await page.reload();
@@ -318,6 +377,10 @@ try {
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   await options.locator("#host").waitFor();
+  const optionsDownload = options.waitForEvent("download");
+  await options.locator("#export").click();
+  assert.match((await optionsDownload).suggestedFilename(), /\.json$/);
+  await options.locator("#backup-status", { hasText: "Exported" }).waitFor();
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ hosts: ["github.company.example"] });
     await chrome.scripting.registerContentScripts([

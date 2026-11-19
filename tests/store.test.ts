@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { parseRepository } from "../src/domain";
 import {
   addFolder,
+  importBackup,
   moveToFolder,
   readState,
   removeFolder,
@@ -99,4 +100,45 @@ it("persists handle position and theme", async () => {
   });
   await updateSettings({ handleY: 500 });
   expect((await readState()).settings.handleY).toBe(100);
+});
+
+it("imports a JSON list in replace and merge modes", async () => {
+  await toggleBookmark("https://github.com/acme/old");
+  const json = JSON.stringify({
+    folders: ["live"],
+    bookmarks: [
+      { url: "https://github.com/acme/tool", label: "Tool", folder: "live" },
+    ],
+  });
+  expect(await importBackup(json, "merge")).toEqual({
+    bookmarks: 2,
+    folders: 1,
+  });
+  expect((await readState()).bookmarks.map((item) => item.name)).toEqual([
+    "old",
+    "tool",
+  ]);
+  expect(await importBackup(json, "replace")).toEqual({
+    bookmarks: 1,
+    folders: 1,
+  });
+  const state = await readState();
+  expect(state.bookmarks).toHaveLength(1);
+  expect(state.bookmarks[0]).toMatchObject({
+    label: "Tool",
+    folderId: state.folders[0]?.id,
+  });
+});
+
+it("rejects invalid imports without touching stored data", async () => {
+  await toggleBookmark("https://github.com/acme/old");
+  const before = writes.length;
+  await expect(importBackup("{nope", "replace")).rejects.toThrow(
+    /Invalid JSON/,
+  );
+  await expect(importBackup("[42]", "replace")).rejects.toThrow(
+    /bookmarks\[0\]/,
+  );
+  expect(writes).toHaveLength(before);
+  expect((await readState()).bookmarks).toHaveLength(1);
 });

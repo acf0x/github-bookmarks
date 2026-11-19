@@ -43,3 +43,25 @@ it("validates rename, folder and appearance messages", () => {
     validateMessage({ type: "settings", patch: { theme: "neon" } }),
   ).toBeNull();
 });
+
+it("validates import and open-options messages", () => {
+  expect(validateMessage({ type: "open-options" })).toEqual({
+    type: "open-options",
+  });
+  expect(
+    validateMessage({ type: "import", json: "[]", mode: "merge" }),
+  ).toEqual({ type: "import", json: "[]", mode: "merge" });
+  expect(
+    validateMessage({ type: "import", json: "[]", mode: "wipe" }),
+  ).toBeNull();
+  expect(
+    validateMessage({ type: "import", json: [], mode: "replace" }),
+  ).toBeNull();
+  expect(
+    validateMessage({
+      type: "import",
+      json: "x".repeat(2_000_001),
+      mode: "replace",
+    }),
+  ).toBeNull();
+});

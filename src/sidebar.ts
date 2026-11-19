@@ -7,7 +7,9 @@ import {
   type State,
 } from "./domain";
 import { send } from "./client";
-import { button, icon, setIcon } from "./ui";
+import { button, downloadText, icon, pickTextFile, setIcon } from "./ui";
+import { MAX_IMPORT_CHARS, formatBackup, parseBackup } from "./transfer";
+import type { ImportMode } from "./transfer";
 import styleText from "./sidebar.css";
 
 export class Sidebar {
@@ -17,6 +19,13 @@ export class Sidebar {
   private handle: HTMLButtonElement;
   private list: HTMLUListElement;
   private search: HTMLInputElement;
+  private searchBox: HTMLLabelElement;
+  private favorites: HTMLElement;
+  private settingsView: HTMLElement;
+  private settingsToggle: HTMLButtonElement;
+  private editor: HTMLTextAreaElement;
+  private editorStatus: HTMLElement;
+  private editorDirty = false;
   private count: HTMLElement;
   private addCurrent: HTMLButtonElement;
   private pin: HTMLButtonElement;
@@ -98,19 +107,20 @@ export class Sidebar {
     header.append(brand, actions);
     this.panel.append(header);
 
-    const searchBox = document.createElement("label");
-    searchBox.className = "search";
-    searchBox.append(icon("search"));
+    this.searchBox = document.createElement("label");
+    this.searchBox.className = "search";
+    this.searchBox.append(icon("search"));
     this.search = document.createElement("input");
     this.search.type = "search";
     this.search.placeholder = "Find a repository…";
     this.search.setAttribute("aria-label", "Search bookmarks");
     this.search.addEventListener("input", () => this.filter());
-    searchBox.append(this.search);
-    this.panel.append(searchBox);
+    this.searchBox.append(this.search);
+    this.panel.append(this.searchBox);
 
     const section = document.createElement("section");
     section.className = "favorites";
+    this.favorites = section;
     const sectionHeader = document.createElement("div");
     sectionHeader.className = "section-header";
     const sectionTitle = document.createElement("h2");
@@ -126,6 +136,14 @@ export class Sidebar {
     section.append(sectionHeader, this.list);
     this.panel.append(section);
 
+    this.settingsView = document.createElement("section");
+    this.settingsView.className = "settings-view";
+    this.settingsView.hidden = true;
+    this.editor = document.createElement("textarea");
+    this.editorStatus = document.createElement("p");
+    this.buildSettingsView();
+    this.panel.append(this.settingsView);
+
     const footer = document.createElement("footer");
     this.addCurrent = document.createElement("button");
     this.addCurrent.type = "button";
@@ -135,10 +153,9 @@ export class Sidebar {
       document.createTextNode("Add current repository"),
     );
     this.addCurrent.addEventListener("click", () => void this.toggleCurrent());
-    const settingsButton = button("Manage Enterprise hosts", "settings");
-    settingsButton.addEventListener(
-      "click",
-      () => void chrome.runtime.openOptionsPage(),
+    this.settingsToggle = button("Settings and data", "settings");
+    this.settingsToggle.addEventListener("click", () =>
+      this.showSettings(this.settingsView.hidden),
     );
     const themeButton = button("Change theme", "sun");
     themeButton.addEventListener(
@@ -149,7 +166,7 @@ export class Sidebar {
         }),
     );
     themeButton.dataset.action = "theme";
-    footer.append(this.addCurrent, themeButton, settingsButton);
+    footer.append(this.addCurrent, themeButton, this.settingsToggle);
     this.panel.append(footer);
 
     const resize = document.createElement("div");
@@ -174,6 +191,8 @@ export class Sidebar {
       });
     });
     this.panel.append(resize);
+    for (const type of ["keydown", "keyup", "keypress"])
+      this.root.addEventListener(type, (event) => event.stopPropagation());
     this.status = document.createElement("div");
     this.status.className = "sr-only";
     this.status.setAttribute("role", "status");
@@ -209,7 +228,10 @@ export class Sidebar {
     this.bookmarks = state.bookmarks;
     this.folders = state.folders;
     this.settings = state.settings;
-    if (bookmarksChanged || foldersChanged) this.renderList();
+    if (bookmarksChanged || foldersChanged) {
+      this.renderList();
+      if (!this.settingsView.hidden && !this.editorDirty) this.loadEditor(true);
+    }
     this.renderSettings();
     this.renderFooter();
   }
@@ -246,6 +268,170 @@ export class Sidebar {
       await send({ type: "settings", patch });
     } catch (error) {
       this.announce(String(error));
+    }
+  }
+
+  private buildSettingsView(): void {
+    const header = document.createElement("div");
+    header.className = "section-header";
+    const title = document.createElement("h2");
+    title.textContent = "SETTINGS & DATA";
+    const back = button("Back to bookmarks", "bookmark");
+    back.classList.add("push-end");
+    back.addEventListener("click", () => this.showSettings(false));
+    header.append(title, back);
+
+    const body = document.createElement("div");
+    body.className = "settings-body";
+
+    const backupTitle = document.createElement("h3");
+    backupTitle.textContent = "Backup";
+    const backupRow = document.createElement("div");
+    backupRow.className = "button-row";
+    const exportButton = this.textButton("Export JSON", "download");
+    exportButton.addEventListener("click", () => this.exportJson());
+    const importButton = this.textButton("Import JSON…", "upload");
+    importButton.addEventListener("click", () => void this.importFile());
+    backupRow.append(exportButton, importButton);
+
+    const editTitle = document.createElement("h3");
+    editTitle.textContent = "Edit as JSON";
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent =
+      'Edit the list directly. Only "url" is required; folders are referenced by name. A plain array of URLs also works.';
+    this.editor.className = "json-editor";
+    this.editor.spellcheck = false;
+    this.editor.rows = 14;
+    this.editor.wrap = "off";
+    this.editor.setAttribute("aria-label", "Bookmarks as JSON");
+    this.editor.addEventListener("input", () => {
+      this.editorDirty = true;
+      this.setEditorStatus("");
+    });
+    const editRow = document.createElement("div");
+    editRow.className = "button-row";
+    const apply = this.textButton("Apply (replace)");
+    apply.classList.add("primary");
+    apply.addEventListener("click", () => void this.applyEditor("replace"));
+    const merge = this.textButton("Merge");
+    merge.addEventListener("click", () => void this.applyEditor("merge"));
+    const reset = this.textButton("Reset");
+    reset.addEventListener("click", () => this.loadEditor());
+    editRow.append(apply, merge, reset);
+    this.editorStatus.className = "form-status";
+    this.editorStatus.setAttribute("role", "status");
+
+    const hostsTitle = document.createElement("h3");
+    hostsTitle.textContent = "GitHub Enterprise";
+    const hosts = this.textButton("Manage Enterprise hosts", "settings");
+    hosts.addEventListener("click", () => {
+      void send({ type: "open-options" }).catch((error) =>
+        this.setEditorStatus(String(error), true),
+      );
+    });
+
+    body.append(
+      backupTitle,
+      backupRow,
+      editTitle,
+      hint,
+      this.editor,
+      editRow,
+      this.editorStatus,
+      hostsTitle,
+      hosts,
+    );
+    this.settingsView.append(header, body);
+  }
+
+  private textButton(label: string, iconName?: string): HTMLButtonElement {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.className = "text-button";
+    if (iconName) element.append(icon(iconName, 14));
+    element.append(document.createTextNode(label));
+    return element;
+  }
+
+  private showSettings(open: boolean): void {
+    this.settingsView.hidden = !open;
+    this.favorites.hidden = open;
+    this.searchBox.hidden = open;
+    this.settingsToggle.setAttribute("aria-pressed", String(open));
+    if (!open) return;
+    this.loadEditor();
+    this.editor.focus();
+  }
+
+  private loadEditor(keepStatus = false): void {
+    this.editor.value = formatBackup(this.bookmarks, this.folders);
+    this.editorDirty = false;
+    if (!keepStatus) this.setEditorStatus("");
+  }
+
+  private setEditorStatus(message: string, error = false): void {
+    this.editorStatus.textContent = message;
+    if (error) this.editorStatus.dataset.state = "error";
+    else delete this.editorStatus.dataset.state;
+  }
+
+  private exportJson(): void {
+    const day = new Date().toISOString().slice(0, 10);
+    downloadText(
+      this.root,
+      `github-bookmarks-${day}.json`,
+      formatBackup(this.bookmarks, this.folders),
+    );
+    this.setEditorStatus(`Exported ${this.bookmarks.length} bookmarks.`);
+  }
+
+  private async importFile(): Promise<void> {
+    const file = await pickTextFile(this.root);
+    if (!file) return;
+    if (file.size > MAX_IMPORT_CHARS * 2) {
+      this.setEditorStatus("That file is too large to import.", true);
+      return;
+    }
+    try {
+      this.editor.value = await file.text();
+      this.editorDirty = true;
+      this.setEditorStatus(
+        `Loaded ${file.name}. Review it, then press Apply or Merge.`,
+      );
+    } catch (error) {
+      this.setEditorStatus(String(error), true);
+    }
+  }
+
+  private async applyEditor(mode: ImportMode): Promise<void> {
+    try {
+      const parsed = parseBackup(this.editor.value);
+      const removed = this.bookmarks.filter(
+        (item) => !parsed.bookmarks.some((entry) => entry.repo.id === item.id),
+      ).length;
+      if (
+        mode === "replace" &&
+        removed > 0 &&
+        !confirm(
+          `Applying this JSON removes ${removed} saved ${removed === 1 ? "repository" : "repositories"}. Continue?`,
+        )
+      )
+        return;
+      const result = await send<{ bookmarks: number; folders: number }>({
+        type: "import",
+        json: this.editor.value,
+        mode,
+      });
+      this.loadEditor(true);
+      this.setEditorStatus(
+        `${mode === "merge" ? "Merged" : "Applied"}: ${result.bookmarks} bookmarks, ${result.folders} folders.`,
+      );
+    } catch (error) {
+      this.setEditorStatus(
+        error instanceof Error ? error.message : String(error),
+        true,
+      );
     }
   }
 
