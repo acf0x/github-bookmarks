@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-11-19
 
 - Fix the theme (sun) button: the sidebar used GitHub's CSS variables, so GitHub's mode always won. It now has its own light and dark palettes and the sun icon is centered.
 - Fix the settings button, which silently did nothing in content scripts. It now opens a **Settings & data** view in the sidebar, with a button for Enterprise host settings.
