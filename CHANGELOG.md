@@ -12,6 +12,7 @@
 - Folders can be reordered by dragging them, or with each folder's up/down buttons.
 - The sidebar background now matches GitHub's header: white in light mode and `#010409` in dark mode.
 - Row and folder actions (rename, move, delete, folder selector) are now a floating menu over the name that appears only on hover or keyboard focus. They no longer reserve space, so names are not truncated.
+- Add an icon and a color to each folder: a searchable picker with 100 bundled Lucide icons, nine preset colors, and a custom hex color. They are exported, imported, and validated like the rest of the data.
 - Folders can be renamed with a pencil button in their hover menu. Names are trimmed and must be unique ignoring case.
 - Replace the plain "+" next to Saved repositories with a folder-with-plus icon.
 
