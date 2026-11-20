@@ -412,7 +412,24 @@ try {
     .waitFor();
   await picker.getByLabel("Search folder icons").fill("cloud");
   await picker.getByRole("button", { name: "cloud", exact: true }).click();
+  assert.equal(
+    await picker
+      .getByRole("tab", { name: "Icon" })
+      .getAttribute("aria-selected"),
+    "true",
+  );
+  assert.equal(await picker.locator(".color-area").isVisible(), false);
+  await picker.getByRole("tab", { name: "Color" }).click();
+  assert.equal(await picker.locator(".picker-grid").isVisible(), false);
+  assert.equal(
+    await picker.getByRole("button", { name: "Remove color" }).isDisabled(),
+    true,
+  );
   await picker.getByRole("button", { name: "Color #e5484d" }).click();
+  assert.equal(
+    await picker.getByRole("button", { name: "Remove color" }).isDisabled(),
+    false,
+  );
   await page.waitForFunction(
     () =>
       document
@@ -435,9 +452,79 @@ try {
     await archive.locator(".folder-glyph svg").getAttribute("viewBox"),
     "0 0 24 24",
   );
-  await picker.getByLabel("Custom color (hex)").fill("zzz");
+  const hexField = picker.getByLabel("Color (hex)");
+  const channels = async () => {
+    const hex = await hexField.inputValue();
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  };
+  const storedGlyphColor = (expected) =>
+    page.waitForFunction(
+      (value) =>
+        document
+          .querySelector("gh-bookmarks")
+          .shadowRoot.querySelectorAll(".folder")[1]
+          .querySelector(".folder-glyph svg")?.style.color === value,
+      expected,
+    );
+  const area = picker.locator(".color-area");
+  const areaBox = await area.boundingBox();
+  // Stay clear of the 8px rounded corners, which do not receive pointer events.
+  const inArea = (fx, fy) => [
+    areaBox.x + Math.max(3, areaBox.width * fx),
+    areaBox.y + Math.max(12, Math.min(areaBox.height - 3, areaBox.height * fy)),
+  ];
+  await page.mouse.click(...inArea(0, 0));
+  let [r, g, b] = await channels();
+  assert.ok(
+    Math.max(r, g, b) - Math.min(r, g, b) <= 8 && Math.max(r, g, b) >= 0xd0,
+    `left edge of the area is a light gray, got ${r},${g},${b}`,
+  );
+  await page.mouse.click(...inArea(0.5, 1));
+  [r, g, b] = await channels();
+  assert.ok(
+    Math.max(r, g, b) <= 0x10,
+    `bottom of the area is black, got ${r},${g},${b}`,
+  );
+  await page.mouse.click(areaBox.x + areaBox.width - 3, areaBox.y + 12);
+  [r, g, b] = await channels();
+  assert.ok(
+    Math.max(r, g, b) >= 0xd0 && Math.min(r, g, b) <= 0x10,
+    `right edge of the area is saturated, got ${r},${g},${b}`,
+  );
+  const hue = picker.locator(".hue-bar");
+  const hueBox = await hue.boundingBox();
+  await page.mouse.click(hueBox.x + 1, hueBox.y + hueBox.height / 2);
+  [r, g, b] = await channels();
+  assert.ok(
+    r >= 0xd0 && g <= 0x20 && b <= 0x20,
+    `hue 0 is red, got ${r},${g},${b}`,
+  );
+  await page.mouse.click(
+    hueBox.x + hueBox.width * 0.667,
+    hueBox.y + hueBox.height / 2,
+  );
+  [r, g, b] = await channels();
+  assert.ok(
+    b >= 0xd0 && r <= 0x20 && g <= 0x50,
+    `hue 240 is blue, got ${r},${g},${b}`,
+  );
+  const beforeKeys = await hexField.inputValue();
+  await picker.getByLabel("Hue").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.notEqual(await hexField.inputValue(), beforeKeys, "hue keyboard step");
+  const beforeArea = await hexField.inputValue();
+  await area.focus();
+  await page.keyboard.press("Shift+ArrowDown");
+  assert.notEqual(
+    await hexField.inputValue(),
+    beforeArea,
+    "area keyboard step",
+  );
+  await storedGlyphColor(`rgb(${(await channels()).join(", ")})`);
+
+  await picker.getByLabel("Color (hex)").fill("zzz");
   assert.match(await picker.locator(".picker-hint").innerText(), /hex color/);
-  await picker.getByLabel("Custom color (hex)").fill("#1F6FEB");
+  await picker.getByLabel("Color (hex)").fill("#1F6FEB");
   await page.waitForFunction(
     () =>
       document
@@ -478,7 +565,19 @@ try {
   await archive
     .getByRole("button", { name: "Icon and color of folder Archive" })
     .click();
-  await bar.getByRole("button", { name: "No color" }).click();
+  await bar.getByRole("tab", { name: "Color" }).click();
+  assert.equal(
+    await bar.getByLabel("Color (hex)").inputValue(),
+    "#1f6feb",
+    "reopening shows the stored color",
+  );
+  await bar.getByRole("button", { name: "Remove color" }).click();
+  assert.equal(await bar.getByLabel("Color (hex)").inputValue(), "");
+  assert.equal(
+    await bar.getByRole("button", { name: "Remove color" }).isDisabled(),
+    true,
+  );
+  await bar.getByRole("tab", { name: "Icon" }).click();
   await bar.getByRole("button", { name: "No icon" }).click();
   await page.keyboard.press("Escape");
   const cleared = await worker.evaluate(async () =>
