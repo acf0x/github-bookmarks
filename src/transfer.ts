@@ -4,6 +4,7 @@ import {
   type Folder,
   type Repository,
 } from "./domain";
+import { LocalizedError } from "./i18n";
 
 export const MAX_IMPORT_CHARS = 2_000_000;
 export const MAX_IMPORT_BOOKMARKS = 5000;
@@ -75,20 +76,22 @@ function folderName(value: unknown, where: string): string {
       ? (value as Record<string, unknown>).name
       : value,
   );
-  if (!name) throw new Error(`${where}: expected a folder name`);
-  if (name.length > 100) throw new Error(`${where}: name is too long`);
+  if (!name) throw new LocalizedError("importFolderName", { where });
+  if (name.length > 100)
+    throw new LocalizedError("importNameTooLong", { where });
   return name;
 }
 
 export function parseBackup(json: string): ParsedBackup {
-  if (json.length > MAX_IMPORT_CHARS) throw new Error("The JSON is too large");
+  if (json.length > MAX_IMPORT_CHARS)
+    throw new LocalizedError("importTooLarge");
   let root: unknown;
   try {
     root = JSON.parse(json);
   } catch (error) {
-    throw new Error(
-      `Invalid JSON: ${error instanceof Error ? error.message : "parse error"}`,
-    );
+    throw new LocalizedError("importInvalidJson", {
+      detail: error instanceof Error ? error.message : "parse error",
+    });
   }
   const data =
     root && typeof root === "object" && !Array.isArray(root)
@@ -97,15 +100,17 @@ export function parseBackup(json: string): ParsedBackup {
   const rawBookmarks = Array.isArray(root) ? root : data?.bookmarks;
   const rawFolders = data?.folders ?? [];
   if (!Array.isArray(rawBookmarks))
-    throw new Error('Expected a "bookmarks" array');
+    throw new LocalizedError("importNeedBookmarks");
   if (!Array.isArray(rawFolders))
-    throw new Error('"folders" must be an array of names');
+    throw new LocalizedError("importFoldersArray");
   if (rawBookmarks.length > MAX_IMPORT_BOOKMARKS)
-    throw new Error(
-      `At most ${MAX_IMPORT_BOOKMARKS} bookmarks can be imported`,
-    );
+    throw new LocalizedError("importTooManyBookmarks", {
+      max: MAX_IMPORT_BOOKMARKS,
+    });
   if (rawFolders.length > MAX_IMPORT_FOLDERS)
-    throw new Error(`At most ${MAX_IMPORT_FOLDERS} folders can be imported`);
+    throw new LocalizedError("importTooManyFolders", {
+      max: MAX_IMPORT_FOLDERS,
+    });
 
   const folders = new Set<string>();
   rawFolders.forEach((entry, index) =>
@@ -121,9 +126,9 @@ export function parseBackup(json: string): ParsedBackup {
         ? (entry as Record<string, unknown>)
         : { url: entry };
     const url = text(fields.url);
-    if (!url) throw new Error(`${where}: missing "url"`);
+    if (!url) throw new LocalizedError("importMissingUrl", { where });
     const repo = parseRepository(url);
-    if (!repo) throw new Error(`${where}: not a repository URL (${url})`);
+    if (!repo) throw new LocalizedError("importBadUrl", { where, url });
     if (seen.has(repo.id)) return;
     seen.add(repo.id);
     const label = text(fields.label)?.slice(0, 100);
@@ -147,7 +152,9 @@ export function parseBackup(json: string): ParsedBackup {
     });
   });
   if (folders.size > MAX_IMPORT_FOLDERS)
-    throw new Error(`At most ${MAX_IMPORT_FOLDERS} folders can be imported`);
+    throw new LocalizedError("importTooManyFolders", {
+      max: MAX_IMPORT_FOLDERS,
+    });
   return { folders: [...folders], bookmarks };
 }
 

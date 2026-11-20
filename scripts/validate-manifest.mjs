@@ -21,6 +21,22 @@ for (const [size, file] of Object.entries(manifest.icons)) {
   assert.equal(png.readUInt32BE(16), Number(size));
   assert.equal(png.readUInt32BE(20), Number(size));
 }
+for (const dir of ["dist", "dist-firefox"]) {
+  const base = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
+  assert.equal(base.default_locale, "en");
+  const messages = {};
+  for (const locale of ["en", "es"])
+    messages[locale] = JSON.parse(
+      await readFile(`${dir}/_locales/${locale}/messages.json`, "utf8"),
+    );
+  assert.deepEqual(
+    Object.keys(messages.es).sort(),
+    Object.keys(messages.en).sort(),
+  );
+  const text = JSON.stringify(base);
+  for (const [, key] of text.matchAll(/__MSG_(\w+)__/g))
+    assert.equal(key in messages.en, true, `${dir}: missing ${key}`);
+}
 console.log("Manifest and referenced assets are valid.");
 const firefox = JSON.parse(
   await readFile("dist-firefox/manifest.json", "utf8"),

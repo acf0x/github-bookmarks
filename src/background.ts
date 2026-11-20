@@ -1,5 +1,6 @@
 import { normalizeHostname, parseRepository } from "./domain";
 import { addHost, hostPattern, reconcileHosts, removeHost } from "./hosts";
+import { LocalizedError } from "./i18n";
 import { validateMessage } from "./messages";
 import {
   importBackup,
@@ -11,6 +12,7 @@ import {
   moveToFolder,
   removeBookmark,
   reorderBookmark,
+  reorderFolder,
   toggleBookmark,
   updateSettings,
 } from "./store";
@@ -89,6 +91,12 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           await moveToFolder(message.id, message.folderId);
           respond({ ok: true });
           break;
+        case "reorder-folder":
+          respond({
+            ok: true,
+            data: await reorderFolder(message.id, message.targetId),
+          });
+          break;
         case "settings":
           respond({ ok: true, data: await updateSettings(message.patch) });
           break;
@@ -114,6 +122,9 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
       respond({
         ok: false,
         error: error instanceof Error ? error.message : "Unexpected error",
+        ...(error instanceof LocalizedError
+          ? { errorKey: error.key, errorParams: error.params }
+          : {}),
       });
     }
   })();

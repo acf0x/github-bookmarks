@@ -26,7 +26,9 @@ await writeFile(manifestPath, JSON.stringify(manifest));
 const context = await chromium.launchPersistentContext(profile, {
   executablePath: chromium.executablePath(),
   headless: true,
+  locale: "en-US",
   args: [
+    "--lang=en-US",
     `--disable-extensions-except=${extension}`,
     `--load-extension=${extension}`,
   ],
@@ -200,12 +202,12 @@ try {
     1,
   );
   await search.fill("");
-  await page
+  const otherRow = page
     .locator("gh-bookmarks")
     .locator(".bookmark-row")
-    .filter({ hasText: "other" })
-    .locator('[data-action="down"]')
-    .click();
+    .filter({ hasText: "other" });
+  await otherRow.hover();
+  await otherRow.locator('[data-action="down"]').click();
   await page.waitForFunction(
     () =>
       document
@@ -294,7 +296,7 @@ try {
             .shadowRoot.querySelector(".panel"),
         ).backgroundColor,
     );
-  const palette = { dark: "rgb(13, 17, 23)", light: "rgb(255, 255, 255)" };
+  const palette = { dark: "rgb(1, 4, 9)", light: "rgb(255, 255, 255)" };
   assert.equal(
     await panelBackground(),
     themeBefore === "dark" ? palette.light : palette.dark,
@@ -303,14 +305,16 @@ try {
   assert.equal(await panelBackground(), palette[themeBefore]);
   await bar.getByRole("button", { name: "Change theme" }).click();
   page.once("dialog", (dialog) => dialog.accept("Renamed repo"));
+  await bar.locator(".bookmark-row").first().hover();
   await bar
     .getByRole("button", { name: /^Rename/ })
     .first()
-    .click({ force: true });
+    .click();
   await bar.locator(".repo-link strong", { hasText: "Renamed repo" }).waitFor();
   page.once("dialog", (dialog) => dialog.accept("Infra"));
   await bar.getByRole("button", { name: "Create folder" }).click();
   await bar.locator(".folder-toggle", { hasText: "Infra" }).waitFor();
+  await bar.locator(".bookmark-row").first().hover();
   await bar
     .locator(".bookmark-row select")
     .first()
@@ -318,6 +322,69 @@ try {
   await bar.locator(".folder-items .bookmark-row").first().waitFor();
   await bar.locator(".folder-toggle", { hasText: "Infra" }).click();
   assert.equal(await bar.locator(".folder-items .bookmark-row").count(), 0);
+
+  const rowBox = (name) =>
+    bar
+      .locator(".bookmark-row", { hasText: name })
+      .first()
+      .evaluate((row) => {
+        const link = row.querySelector(".repo-link").getBoundingClientRect();
+        const actions = row.querySelector(".row-actions");
+        return {
+          linkRight: link.right,
+          rowRight: row.getBoundingClientRect().right,
+          inFlow: getComputedStyle(actions).position,
+          visible: getComputedStyle(actions).visibility,
+        };
+      });
+  const idle = await rowBox("acme / other");
+  assert.equal(idle.inFlow, "absolute");
+  assert.equal(idle.visible, "hidden");
+  assert.ok(
+    idle.rowRight - idle.linkRight < 16,
+    "name uses the full row when idle",
+  );
+  const hovered = bar.locator(".bookmark-row", { hasText: "acme / other" });
+  await hovered.hover();
+  assert.equal((await rowBox("acme / other")).visible, "visible");
+
+  const folderPath = await bar
+    .getByRole("button", { name: "Create folder" })
+    .locator("path")
+    .getAttribute("d");
+  assert.match(folderPath, /^M2 4\.5A1\.5/);
+  assert.match(folderPath, /M8 6\.9v3\.6M6\.2 8\.7h3\.6$/);
+
+  page.once("dialog", (dialog) => dialog.accept("Second"));
+  await bar.getByRole("button", { name: "Create folder" }).click();
+  await bar.locator(".folder-toggle", { hasText: "Second" }).waitFor();
+  const folderNames = () =>
+    bar
+      .locator(".folder-name")
+      .evaluateAll((nodes) => nodes.map((node) => node.textContent));
+  assert.deepEqual(await folderNames(), ["Infra", "Second"]);
+  await bar
+    .locator(".folder", { hasText: "Second" })
+    .locator(".folder-header")
+    .hover();
+  await bar.getByRole("button", { name: "Move folder Second up" }).click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.querySelector(".folder-name").textContent === "Second",
+  );
+  assert.deepEqual(await folderNames(), ["Second", "Infra"]);
+  await bar
+    .locator(".folder", { hasText: "Infra" })
+    .dragTo(bar.locator(".folder", { hasText: "Second" }));
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.querySelector(".folder-name").textContent === "Infra",
+  );
+  assert.deepEqual(await folderNames(), ["Infra", "Second"]);
 
   const arrow = () => bar.locator(".side-toggle path").getAttribute("d");
   const leftArrow = "M13 8H3m4-4L3 8l4 4";
@@ -339,6 +406,53 @@ try {
   assert.equal(await arrow(), leftArrow);
 
   await bar.getByRole("button", { name: "Settings and data" }).click();
+  await bar.getByLabel("Interface language").selectOption("es");
+  await bar.getByRole("button", { name: "Exportar JSON" }).waitFor();
+  assert.equal(
+    await bar.locator(".brand-text strong").innerText(),
+    "Marcadores",
+  );
+  assert.match(
+    await page.locator(".ghb-action").innerText(),
+    /En favoritos|Añadir favorito/,
+  );
+  assert.equal(
+    await page.evaluate(() =>
+      document.querySelector("gh-bookmarks").getAttribute("lang"),
+    ),
+    "es",
+  );
+  await bar.getByRole("button", { name: "Volver a los marcadores" }).click();
+  assert.equal(
+    await bar.locator(".section-header h2").first().innerText(),
+    "REPOSITORIOS GUARDADOS",
+  );
+  await bar.getByRole("button", { name: "Crear carpeta" }).waitFor();
+  assert.match(
+    await bar
+      .locator(".bookmark-row select")
+      .first()
+      .getAttribute("aria-label"),
+    /^Carpeta de /,
+  );
+  await bar.getByRole("button", { name: "Ajustes y datos" }).click();
+  const optionsEs = await context.newPage();
+  await optionsEs.goto(`chrome-extension://${extensionId}/options.html`);
+  await optionsEs
+    .getByRole("heading", { name: "Hosts de Enterprise" })
+    .waitFor();
+  assert.equal(await optionsEs.locator("#language").inputValue(), "es");
+  assert.equal(
+    await optionsEs.title(),
+    "GitHub Bookmarks · Hosts de Enterprise",
+  );
+  await optionsEs.close();
+  await bar.getByLabel("Idioma de la interfaz").selectOption("en");
+  await bar.getByRole("button", { name: "Export JSON" }).waitFor();
+  assert.equal(
+    await bar.locator(".brand-text strong").innerText(),
+    "Bookmarks",
+  );
   const editor = bar.getByLabel("Bookmarks as JSON");
   const exported = JSON.parse(await editor.inputValue());
   assert.equal(exported.version, 1);

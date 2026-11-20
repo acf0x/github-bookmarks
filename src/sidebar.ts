@@ -7,6 +7,15 @@ import {
   type State,
 } from "./domain";
 import { send } from "./client";
+import {
+  count,
+  errorText,
+  resolveLanguage,
+  t,
+  type Key,
+  type Language,
+  type Params,
+} from "./i18n";
 import { button, downloadText, icon, pickTextFile, setIcon } from "./ui";
 import { MAX_IMPORT_CHARS, formatBackup, parseBackup } from "./transfer";
 import type { ImportMode } from "./transfer";
@@ -26,6 +35,10 @@ export class Sidebar {
   private editor: HTMLTextAreaElement;
   private editorStatus: HTMLElement;
   private editorDirty = false;
+  private lang: Language = "en";
+  private bindings: (() => void)[] = [];
+  private languageSelect: HTMLSelectElement;
+  private panelTitle: HTMLElement;
   private count: HTMLElement;
   private addCurrent: HTMLButtonElement;
   private pin: HTMLButtonElement;
@@ -40,8 +53,47 @@ export class Sidebar {
   private resizeCleanup: (() => void) | null = null;
   private oldPadding = { left: "", right: "" };
 
+  private tr(key: Key, params?: Params): string {
+    return t(this.lang, key, params);
+  }
+
+  private bind(apply: () => void): void {
+    this.bindings.push(apply);
+    apply();
+  }
+
+  private label(
+    element: HTMLElement,
+    key: Key,
+    attr: "text" | "label" | "title" | "both" | "placeholder" = "text",
+  ): void {
+    this.bind(() => {
+      const text = this.tr(key);
+      if (attr === "text") element.textContent = text;
+      if (attr === "label" || attr === "both")
+        element.setAttribute("aria-label", text);
+      if (attr === "title" || attr === "both") element.title = text;
+      if (attr === "placeholder")
+        (element as HTMLInputElement).placeholder = text;
+    });
+  }
+
+  private applyLanguage(): void {
+    const next = resolveLanguage(this.settings.language);
+    if (next === this.lang && this.bindings.length) return;
+    this.lang = next;
+    document.documentElement.dataset.ghbLang = next;
+    this.host.lang = next;
+    for (const apply of this.bindings) apply();
+    if (this.list) {
+      this.renderList();
+      this.renderSettings();
+    }
+  }
+
   constructor(state: State) {
     this.settings = state.settings;
+    this.lang = resolveLanguage(state.settings.language);
     this.bookmarks = state.bookmarks;
     this.folders = state.folders;
     this.host = document.createElement("gh-bookmarks");
@@ -50,7 +102,8 @@ export class Sidebar {
     style.textContent = styleText;
     this.root.append(style);
 
-    this.handle = button("Open bookmarks", "bookmark", "edge-handle");
+    this.handle = button("", "bookmark", "edge-handle");
+    this.label(this.handle, "openBookmarks", "both");
     this.handle.addEventListener(
       "click",
       () => void this.setSettings({ open: true }, true),
@@ -62,7 +115,7 @@ export class Sidebar {
 
     this.panel = document.createElement("aside");
     this.panel.className = "panel";
-    this.panel.setAttribute("aria-label", "Repository bookmarks");
+    this.label(this.panel, "panelLabel", "label");
     this.panel.id = "bookmarks-panel";
     this.root.append(this.panel);
 
@@ -77,19 +130,20 @@ export class Sidebar {
     title.className = "brand-text";
     const eyebrow = document.createElement("span");
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = "YOUR WORKSPACE";
+    this.label(eyebrow, "eyebrow");
     const heading = document.createElement("strong");
-    heading.textContent = "Bookmarks";
+    this.panelTitle = heading;
+    this.label(heading, "title");
     title.append(eyebrow, heading);
     brand.append(mark, title);
     const actions = document.createElement("div");
     actions.className = "header-actions";
-    this.pin = button("Pin sidebar", "pin");
+    this.pin = button("", "pin");
     this.pin.addEventListener(
       "click",
       () => void this.setSettings({ pinned: !this.settings.pinned }),
     );
-    const side = button("Move sidebar to left", "arrow-left");
+    const side = button("", "arrow-left");
     side.classList.add("side-toggle");
     side.addEventListener(
       "click",
@@ -98,7 +152,8 @@ export class Sidebar {
           side: this.settings.side === "left" ? "right" : "left",
         }),
     );
-    const close = button("Close sidebar", "close");
+    const close = button("", "close");
+    this.label(close, "closeSidebar", "both");
     close.addEventListener(
       "click",
       () => void this.setSettings({ open: false }, true),
@@ -112,8 +167,8 @@ export class Sidebar {
     this.searchBox.append(icon("search"));
     this.search = document.createElement("input");
     this.search.type = "search";
-    this.search.placeholder = "Find a repository…";
-    this.search.setAttribute("aria-label", "Search bookmarks");
+    this.label(this.search, "searchPlaceholder", "placeholder");
+    this.label(this.search, "searchLabel", "label");
     this.search.addEventListener("input", () => this.filter());
     this.searchBox.append(this.search);
     this.panel.append(this.searchBox);
@@ -124,11 +179,13 @@ export class Sidebar {
     const sectionHeader = document.createElement("div");
     sectionHeader.className = "section-header";
     const sectionTitle = document.createElement("h2");
-    sectionTitle.textContent = "SAVED REPOSITORIES";
+    this.label(sectionTitle, "savedRepositories");
     this.count = document.createElement("span");
     this.count.className = "count";
     sectionHeader.append(sectionTitle, this.count);
-    const addFolder = button("Create folder", "plus");
+    const addFolder = button("", "folder-plus");
+    addFolder.classList.add("push-end");
+    this.label(addFolder, "createFolder", "both");
     addFolder.addEventListener("click", () => void this.createFolder());
     sectionHeader.append(addFolder);
     this.list = document.createElement("ul");
@@ -141,6 +198,7 @@ export class Sidebar {
     this.settingsView.hidden = true;
     this.editor = document.createElement("textarea");
     this.editorStatus = document.createElement("p");
+    this.languageSelect = document.createElement("select");
     this.buildSettingsView();
     this.panel.append(this.settingsView);
 
@@ -148,16 +206,17 @@ export class Sidebar {
     this.addCurrent = document.createElement("button");
     this.addCurrent.type = "button";
     this.addCurrent.className = "add-current";
-    this.addCurrent.append(
-      icon("plus"),
-      document.createTextNode("Add current repository"),
-    );
+    const addCurrentText = document.createElement("span");
+    this.label(addCurrentText, "addCurrent");
+    this.addCurrent.append(icon("plus"), addCurrentText);
     this.addCurrent.addEventListener("click", () => void this.toggleCurrent());
-    this.settingsToggle = button("Settings and data", "settings");
+    this.settingsToggle = button("", "settings");
+    this.label(this.settingsToggle, "settingsAndData", "both");
     this.settingsToggle.addEventListener("click", () =>
       this.showSettings(this.settingsView.hidden),
     );
-    const themeButton = button("Change theme", "sun");
+    const themeButton = button("", "sun");
+    this.label(themeButton, "changeTheme", "label");
     themeButton.addEventListener(
       "click",
       () =>
@@ -172,7 +231,7 @@ export class Sidebar {
     const resize = document.createElement("div");
     resize.className = "resize";
     resize.setAttribute("role", "separator");
-    resize.setAttribute("aria-label", "Resize bookmarks sidebar");
+    this.label(resize, "resizeSidebar", "label");
     resize.setAttribute("aria-orientation", "vertical");
     resize.setAttribute("aria-valuemin", "260");
     resize.setAttribute("aria-valuemax", "520");
@@ -267,7 +326,7 @@ export class Sidebar {
     try {
       await send({ type: "settings", patch });
     } catch (error) {
-      this.announce(String(error));
+      this.announce(errorText(this.lang, error));
     }
   }
 
@@ -275,82 +334,107 @@ export class Sidebar {
     const header = document.createElement("div");
     header.className = "section-header";
     const title = document.createElement("h2");
-    title.textContent = "SETTINGS & DATA";
-    const back = button("Back to bookmarks", "bookmark");
+    this.label(title, "settingsTitle");
+    const back = button("", "bookmark");
     back.classList.add("push-end");
+    this.label(back, "backToBookmarks", "both");
     back.addEventListener("click", () => this.showSettings(false));
     header.append(title, back);
 
     const body = document.createElement("div");
     body.className = "settings-body";
 
-    const backupTitle = document.createElement("h3");
-    backupTitle.textContent = "Backup";
+    const heading = (key: Key): HTMLElement => {
+      const element = document.createElement("h3");
+      this.label(element, key);
+      return element;
+    };
+
     const backupRow = document.createElement("div");
     backupRow.className = "button-row";
-    const exportButton = this.textButton("Export JSON", "download");
+    const exportButton = this.textButton("exportJson", "download");
     exportButton.addEventListener("click", () => this.exportJson());
-    const importButton = this.textButton("Import JSON…", "upload");
+    const importButton = this.textButton("importJson", "upload");
     importButton.addEventListener("click", () => void this.importFile());
     backupRow.append(exportButton, importButton);
 
-    const editTitle = document.createElement("h3");
-    editTitle.textContent = "Edit as JSON";
     const hint = document.createElement("p");
     hint.className = "hint";
-    hint.textContent =
-      'Edit the list directly. Only "url" is required; folders are referenced by name. A plain array of URLs also works.';
+    this.label(hint, "jsonHint");
     this.editor.className = "json-editor";
     this.editor.spellcheck = false;
     this.editor.rows = 14;
     this.editor.wrap = "off";
-    this.editor.setAttribute("aria-label", "Bookmarks as JSON");
+    this.label(this.editor, "jsonEditorLabel", "label");
     this.editor.addEventListener("input", () => {
       this.editorDirty = true;
       this.setEditorStatus("");
     });
     const editRow = document.createElement("div");
     editRow.className = "button-row";
-    const apply = this.textButton("Apply (replace)");
+    const apply = this.textButton("applyReplace");
     apply.classList.add("primary");
     apply.addEventListener("click", () => void this.applyEditor("replace"));
-    const merge = this.textButton("Merge");
+    const merge = this.textButton("merge");
     merge.addEventListener("click", () => void this.applyEditor("merge"));
-    const reset = this.textButton("Reset");
+    const reset = this.textButton("reset");
     reset.addEventListener("click", () => this.loadEditor());
     editRow.append(apply, merge, reset);
     this.editorStatus.className = "form-status";
     this.editorStatus.setAttribute("role", "status");
 
-    const hostsTitle = document.createElement("h3");
-    hostsTitle.textContent = "GitHub Enterprise";
-    const hosts = this.textButton("Manage Enterprise hosts", "settings");
+    const options: [Settings["language"], Key][] = [
+      ["auto", "languageAuto"],
+      ["en", "languageEn"],
+      ["es", "languageEs"],
+    ];
+    for (const [value] of options)
+      this.languageSelect.append(new Option("", value));
+    this.languageSelect.className = "language-select";
+    this.label(this.languageSelect, "languageLabel", "label");
+    this.bind(() => {
+      options.forEach(([, key], index) => {
+        const option = this.languageSelect.options[index];
+        if (option) option.textContent = this.tr(key);
+      });
+    });
+    this.languageSelect.addEventListener("change", () => {
+      void this.setSettings({
+        language: this.languageSelect.value as Settings["language"],
+      });
+    });
+
+    const hosts = this.textButton("manageHosts", "settings");
     hosts.addEventListener("click", () => {
       void send({ type: "open-options" }).catch((error) =>
-        this.setEditorStatus(String(error), true),
+        this.setEditorStatus(errorText(this.lang, error), true),
       );
     });
 
     body.append(
-      backupTitle,
+      heading("backup"),
       backupRow,
-      editTitle,
+      heading("editAsJson"),
       hint,
       this.editor,
       editRow,
       this.editorStatus,
-      hostsTitle,
+      heading("language"),
+      this.languageSelect,
+      heading("githubEnterprise"),
       hosts,
     );
     this.settingsView.append(header, body);
   }
 
-  private textButton(label: string, iconName?: string): HTMLButtonElement {
+  private textButton(key: Key, iconName?: string): HTMLButtonElement {
     const element = document.createElement("button");
     element.type = "button";
     element.className = "text-button";
     if (iconName) element.append(icon(iconName, 14));
-    element.append(document.createTextNode(label));
+    const text = document.createElement("span");
+    this.label(text, key);
+    element.append(text);
     return element;
   }
 
@@ -383,24 +467,26 @@ export class Sidebar {
       `github-bookmarks-${day}.json`,
       formatBackup(this.bookmarks, this.folders),
     );
-    this.setEditorStatus(`Exported ${this.bookmarks.length} bookmarks.`);
+    this.setEditorStatus(
+      this.tr("exported", {
+        items: count(this.lang, "bookmark", this.bookmarks.length),
+      }),
+    );
   }
 
   private async importFile(): Promise<void> {
     const file = await pickTextFile(this.root);
     if (!file) return;
     if (file.size > MAX_IMPORT_CHARS * 2) {
-      this.setEditorStatus("That file is too large to import.", true);
+      this.setEditorStatus(this.tr("fileTooLarge"), true);
       return;
     }
     try {
       this.editor.value = await file.text();
       this.editorDirty = true;
-      this.setEditorStatus(
-        `Loaded ${file.name}. Review it, then press Apply or Merge.`,
-      );
+      this.setEditorStatus(this.tr("fileLoaded", { name: file.name }));
     } catch (error) {
-      this.setEditorStatus(String(error), true);
+      this.setEditorStatus(errorText(this.lang, error), true);
     }
   }
 
@@ -414,7 +500,9 @@ export class Sidebar {
         mode === "replace" &&
         removed > 0 &&
         !confirm(
-          `Applying this JSON removes ${removed} saved ${removed === 1 ? "repository" : "repositories"}. Continue?`,
+          this.tr("confirmReplace", {
+            items: count(this.lang, "repository", removed),
+          }),
         )
       )
         return;
@@ -425,13 +513,13 @@ export class Sidebar {
       });
       this.loadEditor(true);
       this.setEditorStatus(
-        `${mode === "merge" ? "Merged" : "Applied"}: ${result.bookmarks} bookmarks, ${result.folders} folders.`,
+        this.tr(mode === "merge" ? "merged" : "applied", {
+          bookmarks: count(this.lang, "bookmark", result.bookmarks),
+          folders: count(this.lang, "folder", result.folders),
+        }),
       );
     } catch (error) {
-      this.setEditorStatus(
-        error instanceof Error ? error.message : String(error),
-        true,
-      );
+      this.setEditorStatus(errorText(this.lang, error), true);
     }
   }
 
@@ -450,12 +538,16 @@ export class Sidebar {
       String(this.settings.handleY / 100),
     );
     this.syncTheme();
+    this.applyLanguage();
+    this.languageSelect.value = this.settings.language;
     const themeButton = this.root.querySelector<HTMLButtonElement>(
       '[data-action="theme"]',
     );
     if (themeButton) {
       const next = this.host.dataset.theme === "dark" ? "light" : "dark";
-      themeButton.title = `Switch to ${next} theme`;
+      themeButton.title = this.tr(
+        next === "dark" ? "themeToDark" : "themeToLight",
+      );
       themeButton.setAttribute(
         "aria-pressed",
         String(this.host.dataset.theme === "dark"),
@@ -463,22 +555,29 @@ export class Sidebar {
     }
     const resize = this.root.querySelector<HTMLElement>(".resize");
     resize?.setAttribute("aria-valuenow", String(this.settings.width));
-    resize?.setAttribute("aria-valuetext", `${this.settings.width} pixels`);
+    resize?.setAttribute(
+      "aria-valuetext",
+      this.tr("pixels", { n: this.settings.width }),
+    );
     this.handle.setAttribute("aria-expanded", String(this.settings.open));
     this.handle.setAttribute("aria-controls", this.panel.id);
     this.panel.setAttribute("aria-hidden", String(!this.settings.open));
     this.panel.inert = !this.settings.open;
     this.pin.setAttribute("aria-pressed", String(this.settings.pinned));
-    this.pin.setAttribute(
-      "aria-label",
-      this.settings.pinned ? "Unpin sidebar" : "Pin sidebar",
+    const pinLabel = this.tr(
+      this.settings.pinned ? "unpinSidebar" : "pinSidebar",
     );
+    this.pin.setAttribute("aria-label", pinLabel);
+    this.pin.title = pinLabel;
     const sideButton =
       this.root.querySelector<HTMLButtonElement>(".side-toggle");
     if (sideButton) {
       const target = this.settings.side === "left" ? "right" : "left";
-      sideButton.setAttribute("aria-label", `Move sidebar to ${target}`);
-      sideButton.title = `Move sidebar to ${target}`;
+      const sideLabel = this.tr(
+        target === "left" ? "moveSidebarLeft" : "moveSidebarRight",
+      );
+      sideButton.setAttribute("aria-label", sideLabel);
+      sideButton.title = sideLabel;
       if (sideButton.dataset.target !== target) {
         sideButton.dataset.target = target;
         setIcon(sideButton, `arrow-${target}`);
@@ -515,54 +614,8 @@ export class Sidebar {
     this.list.replaceChildren();
     this.count.textContent = String(this.bookmarks.length);
     const visible = filterBookmarks(this.bookmarks, this.search.value);
-    for (const folder of this.folders) {
-      const group = document.createElement("li");
-      group.className = "folder";
-      const header = document.createElement("div");
-      header.className = "folder-header";
-      const toggle = button(
-        `${this.collapsed.has(folder.id) ? "Expand" : "Collapse"} ${folder.name}`,
-        "chevron",
-      );
-      toggle.classList.add("folder-toggle");
-      toggle.setAttribute(
-        "aria-expanded",
-        String(!this.collapsed.has(folder.id)),
-      );
-      toggle.append(document.createTextNode(` ${folder.name}`));
-      toggle.addEventListener("click", () => {
-        if (!this.collapsed.delete(folder.id)) this.collapsed.add(folder.id);
-        this.renderList();
-      });
-      const remove = button(`Delete folder ${folder.name}`, "trash");
-      remove.addEventListener(
-        "click",
-        () => void send({ type: "remove-folder", id: folder.id }),
-      );
-      header.append(toggle, remove);
-      const children = document.createElement("ul");
-      children.className = "folder-items";
-      if (!this.collapsed.has(folder.id) || this.search.value)
-        for (const item of visible.filter(
-          (item) => item.folderId === folder.id,
-        ))
-          children.append(this.row(item));
-      group.addEventListener("dragover", (event) => {
-        event.preventDefault();
-        group.classList.add("drop-target");
-      });
-      group.addEventListener("dragleave", () =>
-        group.classList.remove("drop-target"),
-      );
-      group.addEventListener("drop", (event) => {
-        event.preventDefault();
-        group.classList.remove("drop-target");
-        const id = event.dataTransfer?.getData("text/plain");
-        if (id) void send({ type: "move-folder", id, folderId: folder.id });
-      });
-      group.append(header, children);
-      this.list.append(group);
-    }
+    for (const folder of this.folders)
+      this.list.append(this.folderGroup(folder, visible));
     for (const item of visible.filter(
       (item) =>
         !item.folderId ||
@@ -572,18 +625,105 @@ export class Sidebar {
     const empty = document.createElement("li");
     empty.className = "empty";
     empty.textContent = this.bookmarks.length
-      ? "No repositories match your search."
-      : "No bookmarks yet. Open a repository and save it here.";
+      ? this.tr("emptyNoMatch")
+      : this.tr("emptyNone");
     empty.hidden = visible.length > 0;
     this.list.append(empty);
     if (focusedId && focusedAction) {
-      const row = Array.from(this.list.children).find(
-        (element) => (element as HTMLElement).dataset.id === focusedId,
+      const target = this.list.querySelector<HTMLElement>(
+        `[data-id="${CSS.escape(focusedId)}"] [data-action="${focusedAction}"]`,
       );
-      row
-        ?.querySelector<HTMLElement>(`[data-action="${focusedAction}"]`)
-        ?.focus();
+      target?.focus();
     }
+  }
+
+  private folderGroup(folder: Folder, visible: Bookmark[]): HTMLLIElement {
+    const group = document.createElement("li");
+    group.className = "folder";
+    group.dataset.id = `folder:${folder.id}`;
+    group.draggable = true;
+    const header = document.createElement("div");
+    header.className = "folder-header";
+    const grip = document.createElement("span");
+    grip.className = "grip";
+    grip.append(icon("grip"));
+    const collapsed = this.collapsed.has(folder.id);
+    const toggle = button(
+      this.tr(collapsed ? "expand" : "collapse", { name: folder.name }),
+      "chevron",
+    );
+    toggle.classList.add("folder-toggle");
+    toggle.dataset.action = "toggle";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    const name = document.createElement("span");
+    name.className = "folder-name";
+    name.textContent = folder.name;
+    toggle.append(name);
+    toggle.addEventListener("click", () => {
+      if (!this.collapsed.delete(folder.id)) this.collapsed.add(folder.id);
+      this.renderList();
+    });
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    const up = button(this.tr("moveFolderUp", { name: folder.name }), "up");
+    up.dataset.action = "up";
+    up.addEventListener("click", () => void this.moveFolderBy(folder.id, -1));
+    const down = button(
+      this.tr("moveFolderDown", { name: folder.name }),
+      "down",
+    );
+    down.dataset.action = "down";
+    down.addEventListener("click", () => void this.moveFolderBy(folder.id, 1));
+    const remove = button(
+      this.tr("deleteFolder", { name: folder.name }),
+      "trash",
+    );
+    remove.dataset.action = "remove";
+    remove.addEventListener(
+      "click",
+      () => void send({ type: "remove-folder", id: folder.id }),
+    );
+    actions.append(up, down, remove);
+    header.append(grip, toggle, actions);
+    const children = document.createElement("ul");
+    children.className = "folder-items";
+    if (!collapsed || this.search.value)
+      for (const item of visible.filter((item) => item.folderId === folder.id))
+        children.append(this.row(item));
+
+    const draggedFolder = (event: DragEvent): string | null => {
+      const id = event.dataTransfer?.getData("text/plain") ?? "";
+      return id.startsWith("folder:") ? id.slice(7) : null;
+    };
+    group.addEventListener("dragstart", (event) => {
+      if (event.target !== group) return;
+      event.dataTransfer?.setData("text/plain", `folder:${folder.id}`);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      group.classList.add("dragging");
+    });
+    group.addEventListener("dragend", () => group.classList.remove("dragging"));
+    group.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      group.classList.add("drop-target");
+    });
+    group.addEventListener("dragleave", (event) => {
+      if (!group.contains(event.relatedTarget as Node | null))
+        group.classList.remove("drop-target");
+    });
+    group.addEventListener("drop", (event) => {
+      event.preventDefault();
+      group.classList.remove("drop-target");
+      const folderId = draggedFolder(event);
+      if (folderId) {
+        if (folderId !== folder.id)
+          void this.reorderFolders(folderId, folder.id);
+        return;
+      }
+      const id = event.dataTransfer?.getData("text/plain");
+      if (id) void send({ type: "move-folder", id, folderId: folder.id });
+    });
+    group.append(header, children);
+    return group;
   }
 
   private row(item: Bookmark): HTMLLIElement {
@@ -593,23 +733,27 @@ export class Sidebar {
     if (item.id === this.current?.id) row.dataset.active = "true";
     row.draggable = true;
     row.addEventListener("dragstart", (event) => {
+      event.stopPropagation();
       event.dataTransfer?.setData("text/plain", item.id);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
       row.classList.add("dragging");
     });
     row.addEventListener("dragend", () => row.classList.remove("dragging"));
     row.addEventListener("dragover", (event) => {
+      if (event.dataTransfer?.types.includes("text/plain"))
+        row.classList.add("drop-target");
       event.preventDefault();
-      row.classList.add("drop-target");
     });
     row.addEventListener("dragleave", () =>
       row.classList.remove("drop-target"),
     );
     row.addEventListener("drop", (event) => {
-      event.preventDefault();
       row.classList.remove("drop-target");
       const id = event.dataTransfer?.getData("text/plain");
-      if (id) void this.reorder(id, item.id);
+      if (!id || id.startsWith("folder:")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void this.reorder(id, item.id);
     });
     const grip = document.createElement("span");
     grip.className = "grip";
@@ -620,26 +764,28 @@ export class Sidebar {
     link.dataset.action = "link";
     const name = document.createElement("strong");
     name.textContent = item.label || `${item.owner} / ${item.name}`;
+    name.title = name.textContent;
     const host = document.createElement("small");
     host.textContent = new URL(item.origin).hostname;
     link.append(name, host);
     const actions = document.createElement("div");
     actions.className = "row-actions";
-    const up = button(`Move ${item.name} up`, "up");
+    const display = item.label || item.name;
+    const up = button(this.tr("moveUp", { name: item.name }), "up");
     up.dataset.action = "up";
     up.addEventListener("click", () => void this.moveBy(item.id, -1));
-    const down = button(`Move ${item.name} down`, "down");
+    const down = button(this.tr("moveDown", { name: item.name }), "down");
     down.dataset.action = "down";
     down.addEventListener("click", () => void this.moveBy(item.id, 1));
-    const remove = button(`Remove ${item.name}`, "trash");
+    const remove = button(this.tr("remove", { name: item.name }), "trash");
     remove.dataset.action = "remove";
     remove.addEventListener("click", () => void this.remove(item.id));
-    const rename = button(`Rename ${item.name}`, "edit");
+    const rename = button(this.tr("rename", { name: item.name }), "edit");
     rename.dataset.action = "rename";
     rename.addEventListener("click", () => void this.rename(item));
     const folder = document.createElement("select");
-    folder.setAttribute("aria-label", `Folder for ${item.label || item.name}`);
-    folder.append(new Option("No folder", ""));
+    folder.setAttribute("aria-label", this.tr("folderFor", { name: display }));
+    folder.append(new Option(this.tr("noFolder"), ""));
     for (const entry of this.folders)
       folder.append(new Option(entry.name, entry.id));
     folder.value = item.folderId ?? "";
@@ -660,10 +806,25 @@ export class Sidebar {
   private async reorder(id: string, targetId: string): Promise<void> {
     try {
       await send({ type: "reorder", id, targetId });
-      this.announce("Bookmark moved");
+      this.announce(this.tr("bookmarkMoved"));
     } catch (error) {
-      this.announce(String(error));
+      this.announce(errorText(this.lang, error));
     }
+  }
+
+  private async reorderFolders(id: string, targetId: string): Promise<void> {
+    try {
+      await send({ type: "reorder-folder", id, targetId });
+      this.announce(this.tr("folderMoved"));
+    } catch (error) {
+      this.announce(errorText(this.lang, error));
+    }
+  }
+
+  private async moveFolderBy(id: string, offset: number): Promise<void> {
+    const index = this.folders.findIndex((item) => item.id === id);
+    const target = this.folders[index + offset];
+    if (target) await this.reorderFolders(id, target.id);
   }
 
   private async moveBy(id: string, offset: number): Promise<void> {
@@ -675,9 +836,9 @@ export class Sidebar {
   private async remove(id: string): Promise<void> {
     try {
       await send({ type: "remove", id });
-      this.announce("Bookmark removed");
+      this.announce(this.tr("bookmarkRemoved"));
     } catch (error) {
-      this.announce(String(error));
+      this.announce(errorText(this.lang, error));
     }
   }
 
@@ -685,22 +846,22 @@ export class Sidebar {
     if (!this.current) return;
     try {
       await send({ type: "toggle", url: this.current.url });
-      this.announce("Repository saved");
+      this.announce(this.tr("repositorySaved"));
     } catch (error) {
-      this.announce(String(error));
+      this.announce(errorText(this.lang, error));
     }
   }
 
   private async rename(item: Bookmark): Promise<void> {
     const label = prompt(
-      "Bookmark name (leave empty to restore the original)",
+      this.tr("promptRename"),
       item.label ?? `${item.owner} / ${item.name}`,
     );
     if (label !== null) await send({ type: "rename", id: item.id, label });
   }
 
   private async createFolder(): Promise<void> {
-    const name = prompt("New folder name");
+    const name = prompt(this.tr("promptFolder"));
     if (name?.trim())
       await send({ type: "add-folder", name: name.trim().slice(0, 100) });
   }

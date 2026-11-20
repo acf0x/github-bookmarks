@@ -14,6 +14,10 @@ const paths: Record<string, string> = {
   down: "m3 5 4.5 5L12 5",
   grip: "M5 4h.01M10 4h.01M5 8h.01M10 8h.01M5 12h.01M10 12h.01",
   plus: "M8 2v12M2 8h12",
+  folder:
+    "M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z",
+  "folder-plus":
+    "M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7ZM8 6.9v3.6M6.2 8.7h3.6",
   download: "M8 2v8m-3-3 3 3 3-3M3 13h10",
   upload: "M8 10V2M5 5l3-3 3 3M3 13h10",
   "arrow-left": "M13 8H3m4-4L3 8l4 4",

@@ -10,6 +10,7 @@ export type Message =
   | { type: "add-folder"; name: string }
   | { type: "remove-folder"; id: string }
   | { type: "move-folder"; id: string; folderId: string | null }
+  | { type: "reorder-folder"; id: string; targetId: string }
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "import"; json: string; mode: ImportMode }
   | { type: "open-options" }
@@ -61,6 +62,13 @@ export function validateMessage(value: unknown): Message | null {
           (typeof data.folderId === "string" && data.folderId.length < 2048))
         ? { type: "move-folder", id: data.id, folderId: data.folderId }
         : null;
+    case "reorder-folder":
+      return typeof data.id === "string" &&
+        typeof data.targetId === "string" &&
+        data.id.length < 2048 &&
+        data.targetId.length < 2048
+        ? { type: "reorder-folder", id: data.id, targetId: data.targetId }
+        : null;
     case "settings": {
       if (
         !data.patch ||
@@ -72,9 +80,15 @@ export function validateMessage(value: unknown): Message | null {
       if (
         Object.keys(patch).some(
           (key) =>
-            !["open", "pinned", "side", "width", "handleY", "theme"].includes(
-              key,
-            ),
+            ![
+              "open",
+              "pinned",
+              "side",
+              "width",
+              "handleY",
+              "theme",
+              "language",
+            ].includes(key),
         )
       )
         return null;
@@ -95,6 +109,11 @@ export function validateMessage(value: unknown): Message | null {
       if (
         "theme" in patch &&
         !["auto", "light", "dark"].includes(String(patch.theme))
+      )
+        return null;
+      if (
+        "language" in patch &&
+        !["auto", "en", "es"].includes(String(patch.language))
       )
         return null;
       return { type: "settings", patch: patch as Partial<Settings> };

@@ -24,6 +24,7 @@ export interface Settings {
   width: number;
   handleY: number;
   theme: "auto" | "light" | "dark";
+  language: "auto" | "en" | "es";
 }
 
 export interface State {
@@ -40,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   width: 320,
   handleY: 40,
   theme: "auto",
+  language: "auto",
 };
 
 const reservedOwners = new Set([
@@ -176,18 +178,26 @@ export function filterBookmarks(
     : bookmarks;
 }
 
+export function moveItem<T extends { id: string }>(
+  items: T[],
+  id: string,
+  targetId: string,
+): T[] {
+  const from = items.findIndex((item) => item.id === id);
+  const to = items.findIndex((item) => item.id === targetId);
+  if (from < 0 || to < 0 || from === to) return items;
+  const result = [...items];
+  const [item] = result.splice(from, 1);
+  if (item) result.splice(to, 0, item);
+  return result;
+}
+
 export function moveBookmark(
   bookmarks: Bookmark[],
   id: string,
   targetId: string,
 ): Bookmark[] {
-  const from = bookmarks.findIndex((item) => item.id === id);
-  const to = bookmarks.findIndex((item) => item.id === targetId);
-  if (from < 0 || to < 0 || from === to) return bookmarks;
-  const result = [...bookmarks];
-  const [item] = result.splice(from, 1);
-  if (item) result.splice(to, 0, item);
-  return result;
+  return moveItem(bookmarks, id, targetId);
 }
 
 export function validateSettings(value: unknown): Settings {
@@ -210,6 +220,8 @@ export function validateSettings(value: unknown): Settings {
         : DEFAULT_SETTINGS.handleY,
     theme:
       data.theme === "dark" || data.theme === "light" ? data.theme : "auto",
+    language:
+      data.language === "en" || data.language === "es" ? data.language : "auto",
   };
 }
 

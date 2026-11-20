@@ -9,6 +9,7 @@ import {
   renameBookmark,
   removeBookmark,
   reorderBookmark,
+  reorderFolder,
   toggleBookmark,
   updateSettings,
 } from "../src/store";
@@ -141,4 +142,29 @@ it("rejects invalid imports without touching stored data", async () => {
   );
   expect(writes).toHaveLength(before);
   expect((await readState()).bookmarks).toHaveLength(1);
+});
+
+it("reorders folders and ignores unknown ids", async () => {
+  await addFolder("A");
+  await addFolder("B");
+  await addFolder("C");
+  const [a, , c] = (await readState()).folders;
+  await reorderFolder(c!.id, a!.id);
+  expect((await readState()).folders.map((item) => item.name)).toEqual([
+    "C",
+    "A",
+    "B",
+  ]);
+  const before = writes.length;
+  await reorderFolder("missing", a!.id);
+  await reorderFolder(a!.id, a!.id);
+  expect(writes).toHaveLength(before);
+});
+
+it("persists the interface language and defaults to auto", async () => {
+  expect((await readState()).settings.language).toBe("auto");
+  await updateSettings({ language: "es" });
+  expect((await readState()).settings.language).toBe("es");
+  await updateSettings({ language: "xx" as never });
+  expect((await readState()).settings.language).toBe("auto");
 });

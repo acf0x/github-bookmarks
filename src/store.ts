@@ -1,11 +1,13 @@
 import {
   DEFAULT_SETTINGS,
   moveBookmark,
+  moveItem,
   parseRepository,
   validateBookmarks,
   validateFolders,
   validateSettings,
   type Bookmark,
+  type Folder,
   type Settings,
   type State,
 } from "./domain";
@@ -136,6 +138,18 @@ export async function importBackup(
       folders: next.folders,
     });
     return { bookmarks: next.bookmarks.length, folders: next.folders.length };
+  });
+}
+
+export async function reorderFolder(
+  id: string,
+  targetId: string,
+): Promise<Folder[]> {
+  return serialize(async () => {
+    const { folders } = await readState();
+    const next = moveItem(folders, id, targetId);
+    if (next !== folders) await chrome.storage.local.set({ folders: next });
+    return next;
   });
 }
 

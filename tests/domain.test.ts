@@ -3,6 +3,7 @@ import {
   filterBookmarks,
   isRepositoryDocument,
   moveBookmark,
+  moveItem,
   normalizeHostname,
   parseRepository,
   validateBookmarks,
@@ -91,6 +92,16 @@ describe("bookmark state", () => {
       validateSettings({ width: 900, side: "left", pinned: true }).width,
     ).toBe(520);
     expect(validateSettings({ width: 100 }).width).toBe(260);
+    expect(validateSettings({ language: "es" }).language).toBe("es");
+    expect(validateSettings({ language: "de" }).language).toBe("auto");
+    const folders = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(moveItem(folders, "c", "a").map((x) => x.id)).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(moveItem(folders, "a", "a")).toBe(folders);
+    expect(moveItem(folders, "z", "a")).toBe(folders);
   });
 });
 

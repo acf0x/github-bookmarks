@@ -9,6 +9,7 @@ import { readState } from "./store";
 import { send } from "./client";
 import { Sidebar } from "./sidebar";
 import { icon } from "./ui";
+import { errorText, resolveLanguage, t, type Key } from "./i18n";
 import buttonCss from "./button.css";
 
 const ACTION_LISTS = [
@@ -97,17 +98,20 @@ async function start(): Promise<void> {
     );
   }
 
+  const lang = () => resolveLanguage(state.settings.language);
+  const tr = (key: Key) => t(lang(), key);
+
   function updateAction(): void {
     if (!action || !current) return;
     const saved = state.bookmarks.some((item) => item.id === current?.id);
     action.setAttribute("aria-pressed", String(saved));
     action.setAttribute(
       "aria-label",
-      saved ? "Remove from favorites" : "Add to favorites",
+      tr(saved ? "removeFromFavorites" : "addToFavorites"),
     );
-    action.title = saved ? "Remove from favorites" : "Add to favorites";
+    action.title = tr(saved ? "removeFromFavorites" : "addToFavorites");
     const label = action.querySelector(".ghb-label");
-    if (label) label.textContent = saved ? "Favorited" : "Add favorite";
+    if (label) label.textContent = tr(saved ? "favorited" : "addFavorite");
     action.classList.toggle("ghb-saved", saved);
   }
 
@@ -152,14 +156,14 @@ async function start(): Promise<void> {
         : [{ ...repo, addedAt: Date.now() }, ...state.bookmarks];
       updateAction();
       sidebar.setState(state);
-      sidebar.announce(wasSaved ? "Repository removed" : "Repository saved");
+      sidebar.announce(tr(wasSaved ? "repositoryRemoved" : "repositorySaved"));
       try {
         await send<Bookmark[]>({ type: "toggle", url: repo.url });
       } catch (error) {
         state = await readState();
         sidebar.setState(state);
         updateAction();
-        sidebar.announce(String(error));
+        sidebar.announce(errorText(lang(), error));
       }
     });
     wrapper.append(action);

@@ -65,3 +65,16 @@ it("validates import and open-options messages", () => {
     }),
   ).toBeNull();
 });
+
+it("validates folder reorder and language messages", () => {
+  expect(
+    validateMessage({ type: "reorder-folder", id: "a", targetId: "b" }),
+  ).toEqual({ type: "reorder-folder", id: "a", targetId: "b" });
+  expect(validateMessage({ type: "reorder-folder", id: "a" })).toBeNull();
+  expect(
+    validateMessage({ type: "settings", patch: { language: "es" } }),
+  ).not.toBeNull();
+  expect(
+    validateMessage({ type: "settings", patch: { language: "fr" } }),
+  ).toBeNull();
+});
