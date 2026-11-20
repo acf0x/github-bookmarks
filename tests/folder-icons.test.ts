@@ -31,7 +31,23 @@ it("only uses safe SVG elements and attributes", () => {
 });
 
 it("has a translation for every icon group", () => {
-  expect(Object.keys(FOLDER_ICONS).length).toBeGreaterThan(80);
+  expect(Object.keys(FOLDER_ICONS).length).toBeGreaterThan(150);
   for (const group of ICON_GROUPS)
     expect(`group${group}` in dictionaries.en, group).toBe(true);
+});
+
+it("includes the cloud and infrastructure brands and keeps brands outlined", () => {
+  for (const name of [
+    "brand-azure",
+    "brand-aws",
+    "brand-terraform",
+    "brand-docker",
+    "brand-ansible",
+  ])
+    expect(FOLDER_ICONS[name]?.group, name).toBe("platforms");
+  for (const [name, entry] of Object.entries(FOLDER_ICONS))
+    if (name.startsWith("brand-")) {
+      expect(entry.body, name).toMatch(/stroke="currentColor"/);
+      expect(entry.body, name).not.toMatch(/fill="(?!none)/);
+    }
 });

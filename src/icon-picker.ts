@@ -32,7 +32,7 @@ export function openFolderPicker(options: {
   folder: Folder;
   lang: Language;
   onChange: (value: PickerResult) => void;
-  onClose: () => void;
+  onClose: (restoreFocus: boolean) => void;
 }): HTMLElement {
   const { folder, lang } = options;
   const tr = (key: Key, params?: Record<string, string | number>) =>
@@ -50,7 +50,9 @@ export function openFolderPicker(options: {
   const title = document.createElement("strong");
   title.textContent = folder.name;
   const close = button(tr("done"), "close");
-  close.addEventListener("click", () => options.onClose());
+  close.addEventListener("click", (event) =>
+    options.onClose(event.detail === 0),
+  );
   header.append(title, close);
 
   const search = document.createElement("input");
@@ -230,7 +232,7 @@ export function openFolderPicker(options: {
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    options.onClose();
+    options.onClose(true);
   });
 
   const preview = document.createElement("span");

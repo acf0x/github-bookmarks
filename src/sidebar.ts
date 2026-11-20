@@ -36,7 +36,11 @@ export class Sidebar {
   private editor: HTMLTextAreaElement;
   private editorStatus: HTMLElement;
   private editorDirty = false;
-  private picker: { folderId: string; element: HTMLElement } | null = null;
+  private picker: {
+    folderId: string;
+    element: HTMLElement;
+    dismiss: () => void;
+  } | null = null;
   private lang: Language = "en";
   private bindings: (() => void)[] = [];
   private languageSelect: HTMLSelectElement;
@@ -616,7 +620,8 @@ export class Sidebar {
   }
 
   private renderList(): void {
-    const focused = this.root.activeElement as HTMLElement | null;
+    const active = this.root.activeElement as HTMLElement | null;
+    const focused = active?.matches(":focus-visible") ? active : null;
     const focusedId = focused?.closest("[data-id]")?.getAttribute("data-id");
     const focusedAction = focused?.dataset.action;
     this.list.replaceChildren();
@@ -707,6 +712,7 @@ export class Sidebar {
     style.dataset.action = "style";
     style.addEventListener("click", () => this.openPicker(folder));
     actions.append(style, rename, up, down, remove);
+    this.releaseMouseFocus(actions);
     header.append(grip, toggle, actions);
     const children = document.createElement("ul");
     children.className = "folder-items";
@@ -822,6 +828,7 @@ export class Sidebar {
         }),
     );
     actions.append(folder, rename, up, down, remove);
+    this.releaseMouseFocus(actions);
     row.append(grip, link, actions);
     return row;
   }
@@ -883,7 +890,18 @@ export class Sidebar {
     if (label !== null) await send({ type: "rename", id: item.id, label });
   }
 
+  private releaseMouseFocus(actions: HTMLElement): void {
+    actions.addEventListener("click", (event) => {
+      if (event.detail > 0)
+        (event.target as HTMLElement).closest("button")?.blur();
+    });
+    actions.addEventListener("change", (event) => {
+      if (event.target instanceof HTMLSelectElement) event.target.blur();
+    });
+  }
+
   private closePicker(): void {
+    this.picker?.dismiss();
     this.picker?.element.remove();
     this.picker = null;
   }
@@ -901,16 +919,40 @@ export class Sidebar {
           (error) => this.announce(errorText(this.lang, error)),
         );
       },
-      onClose: () => {
+      onClose: (restoreFocus) => {
         this.closePicker();
-        this.root
-          .querySelector<HTMLElement>(
-            `[data-id="folder:${CSS.escape(folder.id)}"] [data-action="style"]`,
-          )
-          ?.focus();
+        if (restoreFocus)
+          this.root
+            .querySelector<HTMLElement>(
+              `[data-id="folder:${CSS.escape(folder.id)}"] [data-action="style"]`,
+            )
+            ?.focus();
       },
     });
-    this.picker = { folderId: folder.id, element };
+    const insidePicker = (event: Event): boolean =>
+      event
+        .composedPath()
+        .some(
+          (node) =>
+            node === element ||
+            (node instanceof HTMLElement && node.dataset.action === "style"),
+        );
+    const onPanelPointer = (event: Event) => {
+      if (!insidePicker(event)) this.closePicker();
+    };
+    const onPagePointer = (event: Event) => {
+      if (event.target !== this.host) this.closePicker();
+    };
+    this.root.addEventListener("pointerdown", onPanelPointer);
+    document.addEventListener("pointerdown", onPagePointer);
+    this.picker = {
+      folderId: folder.id,
+      element,
+      dismiss: () => {
+        this.root.removeEventListener("pointerdown", onPanelPointer);
+        document.removeEventListener("pointerdown", onPagePointer);
+      },
+    };
   }
 
   private async renameFolder(folder: Folder): Promise<void> {
@@ -997,6 +1039,7 @@ export class Sidebar {
   }
 
   destroy(): void {
+    this.closePicker();
     this.resizeCleanup?.();
     this.themeObserver.disconnect();
     this.colorScheme.removeEventListener("change", this.syncTheme);

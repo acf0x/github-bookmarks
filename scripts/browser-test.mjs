@@ -402,6 +402,14 @@ try {
     .click();
   const picker = bar.locator(".picker");
   await picker.waitFor();
+  await picker.getByLabel("Search folder icons").fill("terraform");
+  await picker
+    .getByRole("button", { name: "brand-terraform", exact: true })
+    .click();
+  await picker.getByLabel("Search folder icons").fill("azure");
+  await picker
+    .getByRole("button", { name: "brand-azure", exact: true })
+    .waitFor();
   await picker.getByLabel("Search folder icons").fill("cloud");
   await picker.getByRole("button", { name: "cloud", exact: true }).click();
   await picker.getByRole("button", { name: "Color #e5484d" }).click();
@@ -451,6 +459,25 @@ try {
   await archive
     .getByRole("button", { name: "Icon and color of folder Archive" })
     .click();
+  await picker.waitFor();
+  await picker.locator(".picker-grid").click({ position: { x: 4, y: 4 } });
+  assert.equal(
+    await picker.count(),
+    1,
+    "clicks inside the picker keep it open",
+  );
+  await page.mouse.click(300, 600);
+  await picker.waitFor({ state: "detached" });
+  await archive.locator(".folder-header").hover();
+  await archive
+    .getByRole("button", { name: "Icon and color of folder Archive" })
+    .click();
+  await bar.locator(".section-header h2").first().click();
+  await picker.waitFor({ state: "detached" });
+  await archive.locator(".folder-header").hover();
+  await archive
+    .getByRole("button", { name: "Icon and color of folder Archive" })
+    .click();
   await bar.getByRole("button", { name: "No color" }).click();
   await bar.getByRole("button", { name: "No icon" }).click();
   await page.keyboard.press("Escape");
@@ -461,6 +488,56 @@ try {
   );
   assert.equal(cleared.icon, undefined);
   assert.equal(cleared.color, undefined);
+
+  const menuVisibility = () =>
+    bar
+      .locator(".folder-header .row-actions")
+      .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).visibility));
+  const firstFolder = bar.locator(".folder-header").first();
+  await firstFolder.hover();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await firstFolder.getByRole("button", { name: /^Rename folder/ }).click();
+  await page.mouse.move(300, 600);
+  assert.ok(
+    (await menuVisibility()).every((value) => value === "hidden"),
+    "a cancelled rename must not leave the folder menu open",
+  );
+  await firstFolder.hover();
+  await firstFolder
+    .getByRole("button", { name: /^Move folder .* up$/ })
+    .click();
+  await page.mouse.move(300, 600);
+  assert.ok(
+    (await menuVisibility()).every((value) => value === "hidden"),
+    "a no-op move must not leave the folder menu open",
+  );
+  await bar.locator(".search input").focus();
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    const onToggle = await page.evaluate(() =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.activeElement?.classList.contains("folder-toggle"),
+    );
+    if (onToggle) break;
+  }
+  assert.equal(
+    (await menuVisibility())[0],
+    "visible",
+    "keyboard focus shows the menu",
+  );
+  await page.keyboard.press("Tab");
+  assert.match(
+    await page.evaluate(() =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.activeElement.getAttribute("aria-label"),
+    ),
+    /^Icon and color of folder/,
+  );
+  await page.keyboard.press("Escape");
+  await bar.locator(".search input").focus();
+  await page.mouse.click(300, 600);
 
   const arrow = () => bar.locator(".side-toggle path").getAttribute("d");
   const leftArrow = "M13 8H3m4-4L3 8l4 4";
