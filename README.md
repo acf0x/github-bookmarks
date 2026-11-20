@@ -45,13 +45,24 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 - Use the header controls to move the sidebar between left and right. Drag its inner edge to resize it. These preferences persist locally.
 - Drag the edge handle up or down to reposition it. Drag it across the middle of the screen to dock the sidebar on the other side.
 - Use the pencil on a saved row to give it a custom name; an empty name restores the default.
-- Use the folder-with-plus icon in the **Saved repositories** header to create folders. Assign a repository with the row's folder selector or by dragging it onto a folder, and expand or collapse folders with their arrow. Drag a folder by its grip, or use its up/down buttons, to reorder folders, and use its pencil to rename it.
+- Use the folder-with-plus icon in the **Saved repositories** header to create folders. Expand or collapse folders with their arrow: **the state is saved**, so it survives a refresh (F5), moving to another repository, and other open tabs. Use a folder's pencil to rename it.
 - Each folder has a palette button in its hover menu to choose an icon (161 bundled icons, searchable, in ten groups, including technology logos such as Azure, AWS, Terraform, Docker, Python and TypeScript) and a color. The picker has two tabs: **Icon** (search and grid) and **Color**, with a draggable saturation/brightness area, a hue bar, nine presets, and a hex field. Arrow keys work on the area and the hue bar (hold Shift for bigger steps). **Remove color** goes back to the default folder color. Icons are bundled, so nothing is downloaded and no extra permission is needed.
 - Rename, move, and delete controls appear as a floating menu over a row or folder when you hover it or focus it with the keyboard, so names are shown in full otherwise.
 - The interface is available in English and Spanish. Pick **Automatic** (follows the browser), **English**, or **Español** under **Settings & data** in the sidebar or on the options page.
 - The sun button in the footer switches between light and dark. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
 - The sliders button in the footer opens **Settings & data**: export the list as a JSON file, import a JSON file, or edit the whole list as JSON and **Apply (replace)** or **Merge** it. A link there opens Enterprise host settings.
-- Search by owner, repository name, or hostname. Drag rows to reorder them, or use each row's **Move up** and **Move down** buttons with the keyboard. Links keep normal browser behavior, including open in a new tab.
+- Search by owner, repository name, or hostname. Links keep normal browser behavior, including open in a new tab.
+
+### Moving repositories and folders
+
+Drag by the dotted grip on the left of a row or folder. While you drag, the destination is shown before you let go:
+
+- a **blue line** above or below a row means "it will land here" (upper half of a row is before it, lower half is after);
+- a folder with a **blue outline** means "inside this folder" (on its header it goes first, on its body it goes last);
+- the dashed zone at the bottom, **Drop here to take it out of its folder**, appears only while you drag a repository.
+
+Dragging a folder shows the same line between folders. Without a mouse, each row and folder has **Move up** and **Move down** buttons in its hover menu. They move within the same list: a repository moves among the repositories of its folder (or among the unfiled ones), and a folder moves among folders. The button that cannot move is dimmed and marked as disabled, for example **Move up** on the first item. To change a repository's folder from the keyboard, use the folder selector in its menu. A short message tells you what happened, such as "Moved to terraform".
+
 - The extension toolbar icon opens Enterprise host settings, which also has **Export JSON** and **Import & merge / replace** for backups.
 - The **Add favorite** button is placed next to GitHub's Star and Fork buttons on a repository's main page. If GitHub's header cannot be found, a floating button appears instead after a short delay.
 
