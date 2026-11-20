@@ -4,6 +4,9 @@ import {
   isRepositoryDocument,
   moveBookmark,
   moveItem,
+  normalizeColor,
+  normalizeIcon,
+  validateFolders,
   normalizeHostname,
   parseRepository,
   validateBookmarks,
@@ -123,5 +126,34 @@ describe("enterprise hostname", () => {
     ]) {
       expect(normalizeHostname(value)).toBeNull();
     }
+  });
+});
+
+describe("folder appearance", () => {
+  it("normalizes colors and icons", () => {
+    expect(normalizeColor("#ABC")).toBe("#aabbcc");
+    expect(normalizeColor(" #1F6FEB ")).toBe("#1f6feb");
+    expect(normalizeColor("red")).toBeUndefined();
+    expect(normalizeColor("#12345")).toBeUndefined();
+    expect(normalizeColor("javascript:alert(1)")).toBeUndefined();
+    expect(normalizeColor(5)).toBeUndefined();
+    expect(normalizeIcon("cloud")).toBe("cloud");
+    expect(normalizeIcon("nope")).toBeUndefined();
+    expect(normalizeIcon("__proto__")).toBeUndefined();
+    expect(normalizeIcon("constructor")).toBeUndefined();
+  });
+
+  it("keeps valid icon and color and drops invalid ones", () => {
+    expect(
+      validateFolders([
+        { id: "a", name: "A", icon: "cloud", color: "#ABC" },
+        { id: "b", name: "B", icon: "bad", color: "blue" },
+        { id: "c", name: "C" },
+      ]),
+    ).toEqual([
+      { id: "a", name: "A", icon: "cloud", color: "#aabbcc" },
+      { id: "b", name: "B" },
+      { id: "c", name: "C" },
+    ]);
   });
 });

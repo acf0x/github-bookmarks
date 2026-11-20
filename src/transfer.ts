@@ -1,4 +1,6 @@
 import {
+  normalizeColor,
+  normalizeIcon,
   parseRepository,
   type Bookmark,
   type Folder,
@@ -19,9 +21,15 @@ export interface BackupBookmark {
   addedAt: number;
 }
 
+export interface BackupFolder {
+  name: string;
+  icon?: string;
+  color?: string;
+}
+
 export interface BackupDocument {
   version: 1;
-  folders: string[];
+  folders: (string | BackupFolder)[];
   bookmarks: BackupBookmark[];
 }
 
@@ -33,7 +41,7 @@ export interface ParsedBookmark {
 }
 
 export interface ParsedBackup {
-  folders: string[];
+  folders: BackupFolder[];
   bookmarks: ParsedBookmark[];
 }
 
@@ -49,7 +57,20 @@ export function createBackup(
   const names = new Map(folders.map((folder) => [folder.id, folder.name]));
   return {
     version: 1,
-    folders: [...new Set(folders.map((folder) => folder.name))],
+    folders: [
+      ...new Map(
+        folders.map((folder) => [
+          folder.name,
+          folder.icon || folder.color
+            ? {
+                name: folder.name,
+                ...(folder.icon ? { icon: folder.icon } : {}),
+                ...(folder.color ? { color: folder.color } : {}),
+              }
+            : folder.name,
+        ]),
+      ).values(),
+    ],
     bookmarks: bookmarks.map((item) => {
       const folder = item.folderId ? names.get(item.folderId) : undefined;
       return {
@@ -82,6 +103,18 @@ function folderName(value: unknown, where: string): string {
   return name;
 }
 
+function style(
+  value: unknown,
+  normalize: (value: unknown) => string | undefined,
+  key: "importBadIcon" | "importBadColor",
+  where: string,
+): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const normalized = normalize(value);
+  if (!normalized) throw new LocalizedError(key, { where });
+  return normalized;
+}
+
 export function parseBackup(json: string): ParsedBackup {
   if (json.length > MAX_IMPORT_CHARS)
     throw new LocalizedError("importTooLarge");
@@ -112,10 +145,23 @@ export function parseBackup(json: string): ParsedBackup {
       max: MAX_IMPORT_FOLDERS,
     });
 
-  const folders = new Set<string>();
-  rawFolders.forEach((entry, index) =>
-    folders.add(folderName(entry, `folders[${index}]`)),
-  );
+  const folders = new Map<string, BackupFolder>();
+  rawFolders.forEach((entry, index) => {
+    const where = `folders[${index}]`;
+    const name = folderName(entry, where);
+    const fields =
+      entry && typeof entry === "object" && !Array.isArray(entry)
+        ? (entry as Record<string, unknown>)
+        : {};
+    const icon = style(fields.icon, normalizeIcon, "importBadIcon", where);
+    const color = style(fields.color, normalizeColor, "importBadColor", where);
+    folders.set(name, {
+      ...folders.get(name),
+      name,
+      ...(icon ? { icon } : {}),
+      ...(color ? { color } : {}),
+    });
+  });
 
   const seen = new Set<string>();
   const bookmarks: ParsedBookmark[] = [];
@@ -139,7 +185,7 @@ export function parseBackup(json: string): ParsedBackup {
       (typeof folder === "string" && !folder.trim())
         ? undefined
         : folderName(folder, `${where}.folder`);
-    if (name) folders.add(name);
+    if (name && !folders.has(name)) folders.set(name, { name });
     bookmarks.push({
       repo,
       ...(label ? { label } : {}),
@@ -155,7 +201,7 @@ export function parseBackup(json: string): ParsedBackup {
     throw new LocalizedError("importTooManyFolders", {
       max: MAX_IMPORT_FOLDERS,
     });
-  return { folders: [...folders], bookmarks };
+  return { folders: [...folders.values()], bookmarks };
 }
 
 export function applyBackup(
@@ -170,15 +216,31 @@ export function applyBackup(
   );
   const folders = mode === "merge" ? [...current.folders] : [];
   const byName = new Map(folders.map((folder) => [folder.name, folder.id]));
-  const ensureFolder = (name: string): string => {
+  const ensureFolder = (name: string, look?: BackupFolder): string => {
     const known = byName.get(name);
-    if (known) return known;
+    if (known) {
+      if (look && (look.icon || look.color))
+        folders.forEach((folder, index) => {
+          if (folder.id === known)
+            folders[index] = {
+              ...folder,
+              ...(look.icon ? { icon: look.icon } : {}),
+              ...(look.color ? { color: look.color } : {}),
+            };
+        });
+      return known;
+    }
     const id = reusable.get(name) ?? newId();
-    folders.push({ id, name });
+    folders.push({
+      id,
+      name,
+      ...(look?.icon ? { icon: look.icon } : {}),
+      ...(look?.color ? { color: look.color } : {}),
+    });
     byName.set(name, id);
     return id;
   };
-  for (const name of parsed.folders) ensureFolder(name);
+  for (const entry of parsed.folders) ensureFolder(entry.name, entry);
 
   const existing = new Map(current.bookmarks.map((item) => [item.id, item]));
   const bookmarks: Bookmark[] = mode === "merge" ? [...current.bookmarks] : [];

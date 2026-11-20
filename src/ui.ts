@@ -14,6 +14,8 @@ const paths: Record<string, string> = {
   down: "m3 5 4.5 5L12 5",
   grip: "M5 4h.01M10 4h.01M5 8h.01M10 8h.01M5 12h.01M10 12h.01",
   plus: "M8 2v12M2 8h12",
+  palette:
+    "M8 2a6 6 0 1 0 0 12c1 0 1.3-.7.9-1.4-.4-.7-.1-1.6.9-1.6H11a3 3 0 0 0 3-3C14 4.6 11.3 2 8 2ZM5 8.2h.01M6.4 5.6h.01M9.4 5.4h.01",
   folder:
     "M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z",
   "folder-plus":
@@ -38,6 +40,56 @@ export function icon(name: string, size = 16): SVGSVGElement {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", paths[name] ?? paths.bookmark ?? "");
   svg.append(path);
+  return svg;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_ELEMENTS = new Set(["g", "path", "circle", "rect", "ellipse"]);
+const SVG_ATTRIBUTES = new Set([
+  "fill",
+  "stroke",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-width",
+  "d",
+  "cx",
+  "cy",
+  "r",
+  "width",
+  "height",
+  "x",
+  "y",
+  "rx",
+  "ry",
+]);
+
+function copySvg(source: Element, target: Element): void {
+  for (const attribute of Array.from(source.attributes))
+    if (SVG_ATTRIBUTES.has(attribute.name))
+      target.setAttribute(attribute.name, attribute.value);
+  for (const child of Array.from(source.children)) {
+    const name = child.localName;
+    if (!SVG_ELEMENTS.has(name)) continue;
+    const copy = document.createElementNS(SVG_NS, name);
+    copySvg(child, copy);
+    target.append(copy);
+  }
+}
+
+export function glyph(body: string, size = 16): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const parsed = new DOMParser().parseFromString(
+    `<svg xmlns="${SVG_NS}">${body}</svg>`,
+    "image/svg+xml",
+  );
+  const root = parsed.documentElement;
+  if (root.localName === "svg" && !parsed.querySelector("parsererror"))
+    copySvg(root, svg);
   return svg;
 }
 

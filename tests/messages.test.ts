@@ -90,3 +90,31 @@ it("validates folder rename messages", () => {
     validateMessage({ type: "rename-folder", id: "a", name: "x".repeat(101) }),
   ).toBeNull();
 });
+
+it("validates folder style messages", () => {
+  expect(
+    validateMessage({
+      type: "style-folder",
+      id: "a",
+      icon: "cloud",
+      color: "#fff",
+    }),
+  ).toEqual({ type: "style-folder", id: "a", icon: "cloud", color: "#fff" });
+  expect(
+    validateMessage({ type: "style-folder", id: "a", icon: null, color: null }),
+  ).not.toBeNull();
+  expect(
+    validateMessage({ type: "style-folder", id: "a", icon: 3, color: null }),
+  ).toBeNull();
+  expect(
+    validateMessage({ type: "style-folder", id: "a", icon: null }),
+  ).toBeNull();
+  expect(
+    validateMessage({
+      type: "style-folder",
+      id: "a",
+      icon: null,
+      color: "x".repeat(17),
+    }),
+  ).toBeNull();
+});

@@ -18,6 +18,7 @@ import {
 } from "./i18n";
 import { button, downloadText, icon, pickTextFile, setIcon } from "./ui";
 import { MAX_IMPORT_CHARS, formatBackup, parseBackup } from "./transfer";
+import { folderGlyph, openFolderPicker } from "./icon-picker";
 import type { ImportMode } from "./transfer";
 import styleText from "./sidebar.css";
 
@@ -35,6 +36,7 @@ export class Sidebar {
   private editor: HTMLTextAreaElement;
   private editorStatus: HTMLElement;
   private editorDirty = false;
+  private picker: { folderId: string; element: HTMLElement } | null = null;
   private lang: Language = "en";
   private bindings: (() => void)[] = [];
   private languageSelect: HTMLSelectElement;
@@ -287,6 +289,11 @@ export class Sidebar {
     this.bookmarks = state.bookmarks;
     this.folders = state.folders;
     this.settings = state.settings;
+    if (
+      this.picker &&
+      !this.folders.some((f) => f.id === this.picker?.folderId)
+    )
+      this.closePicker();
     if (bookmarksChanged || foldersChanged) {
       this.renderList();
       if (!this.settingsView.hidden && !this.editorDirty) this.loadEditor(true);
@@ -439,6 +446,7 @@ export class Sidebar {
   }
 
   private showSettings(open: boolean): void {
+    this.closePicker();
     this.settingsView.hidden = !open;
     this.favorites.hidden = open;
     this.searchBox.hidden = open;
@@ -655,10 +663,13 @@ export class Sidebar {
     toggle.classList.add("folder-toggle");
     toggle.dataset.action = "toggle";
     toggle.setAttribute("aria-expanded", String(!collapsed));
+    const glyphBox = document.createElement("span");
+    glyphBox.className = "folder-glyph";
+    glyphBox.append(folderGlyph(folder, 16));
     const name = document.createElement("span");
     name.className = "folder-name";
     name.textContent = folder.name;
-    toggle.append(name);
+    toggle.append(glyphBox, name);
     toggle.addEventListener("click", () => {
       if (!this.collapsed.delete(folder.id)) this.collapsed.add(folder.id);
       this.renderList();
@@ -689,7 +700,13 @@ export class Sidebar {
     );
     rename.dataset.action = "rename";
     rename.addEventListener("click", () => void this.renameFolder(folder));
-    actions.append(rename, up, down, remove);
+    const style = button(
+      this.tr("styleFolder", { name: folder.name }),
+      "palette",
+    );
+    style.dataset.action = "style";
+    style.addEventListener("click", () => this.openPicker(folder));
+    actions.append(style, rename, up, down, remove);
     header.append(grip, toggle, actions);
     const children = document.createElement("ul");
     children.className = "folder-items";
@@ -864,6 +881,36 @@ export class Sidebar {
       item.label ?? `${item.owner} / ${item.name}`,
     );
     if (label !== null) await send({ type: "rename", id: item.id, label });
+  }
+
+  private closePicker(): void {
+    this.picker?.element.remove();
+    this.picker = null;
+  }
+
+  private openPicker(folder: Folder): void {
+    const previous = this.picker?.folderId;
+    this.closePicker();
+    if (previous === folder.id) return;
+    const element = openFolderPicker({
+      parent: this.panel,
+      folder,
+      lang: this.lang,
+      onChange: (value) => {
+        void send({ type: "style-folder", id: folder.id, ...value }).catch(
+          (error) => this.announce(errorText(this.lang, error)),
+        );
+      },
+      onClose: () => {
+        this.closePicker();
+        this.root
+          .querySelector<HTMLElement>(
+            `[data-id="folder:${CSS.escape(folder.id)}"] [data-action="style"]`,
+          )
+          ?.focus();
+      },
+    });
+    this.picker = { folderId: folder.id, element };
   }
 
   private async renameFolder(folder: Folder): Promise<void> {

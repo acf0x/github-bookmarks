@@ -1,3 +1,5 @@
+import { FOLDER_ICONS } from "./folder-icons";
+
 export interface Repository {
   id: string;
   origin: string;
@@ -15,6 +17,8 @@ export interface Bookmark extends Repository {
 export interface Folder {
   id: string;
   name: string;
+  icon?: string;
+  color?: string;
 }
 
 export interface Settings {
@@ -250,22 +254,45 @@ export function validateBookmarks(value: unknown): Bookmark[] {
   return result;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+export function normalizeColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (/^#[0-9a-f]{3}$/i.test(text))
+    return `#${[...text.slice(1)].map((char) => char + char).join("")}`.toLowerCase();
+  return HEX_COLOR.test(text) ? text.toLowerCase() : undefined;
+}
+
+export function normalizeIcon(value: unknown): string | undefined {
+  return typeof value === "string" && Object.hasOwn(FOLDER_ICONS, value)
+    ? value
+    : undefined;
+}
+
 export function validateFolders(value: unknown): Folder[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
-  return value
-    .filter((entry): entry is Folder => {
-      if (
-        !entry ||
-        typeof entry.id !== "string" ||
-        typeof entry.name !== "string" ||
-        !entry.id ||
-        !entry.name.trim() ||
-        seen.has(entry.id)
-      )
-        return false;
-      seen.add(entry.id);
-      return true;
-    })
-    .map(({ id, name }) => ({ id, name: name.trim().slice(0, 100) }));
+  const result: Folder[] = [];
+  for (const entry of value) {
+    if (
+      !entry ||
+      typeof entry.id !== "string" ||
+      typeof entry.name !== "string" ||
+      !entry.id ||
+      !entry.name.trim() ||
+      seen.has(entry.id)
+    )
+      continue;
+    seen.add(entry.id);
+    const icon = normalizeIcon(entry.icon);
+    const color = normalizeColor(entry.color);
+    result.push({
+      id: entry.id,
+      name: entry.name.trim().slice(0, 100),
+      ...(icon ? { icon } : {}),
+      ...(color ? { color } : {}),
+    });
+  }
+  return result;
 }

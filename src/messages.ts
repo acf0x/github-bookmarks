@@ -12,6 +12,12 @@ export type Message =
   | { type: "move-folder"; id: string; folderId: string | null }
   | { type: "reorder-folder"; id: string; targetId: string }
   | { type: "rename-folder"; id: string; name: string }
+  | {
+      type: "style-folder";
+      id: string;
+      icon: string | null;
+      color: string | null;
+    }
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "import"; json: string; mode: ImportMode }
   | { type: "open-options" }
@@ -70,6 +76,20 @@ export function validateMessage(value: unknown): Message | null {
         !!data.name.trim() &&
         data.name.length <= 100
         ? { type: "rename-folder", id: data.id, name: data.name }
+        : null;
+    case "style-folder":
+      return typeof data.id === "string" &&
+        data.id.length < 2048 &&
+        (data.icon === null ||
+          (typeof data.icon === "string" && data.icon.length <= 64)) &&
+        (data.color === null ||
+          (typeof data.color === "string" && data.color.length <= 16))
+        ? {
+            type: "style-folder",
+            id: data.id,
+            icon: data.icon,
+            color: data.color,
+          }
         : null;
     case "reorder-folder":
       return typeof data.id === "string" &&

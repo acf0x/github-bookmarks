@@ -150,3 +150,56 @@ it("merges without losing existing bookmarks and updates labels", () => {
   expect(result.bookmarks[2]).toMatchObject({ addedAt: 7 });
   expect(result.folders).toEqual(folders);
 });
+
+it("exports folder icon and color only when set and round-trips them", () => {
+  const styled = [
+    { id: "f1", name: "live", icon: "cloud", color: "#aabbcc" },
+    { id: "f2", name: "plain" },
+  ];
+  const backup = createBackup([], styled);
+  expect(backup.folders).toEqual([
+    { name: "live", icon: "cloud", color: "#aabbcc" },
+    "plain",
+  ]);
+  const result = applyBackup(
+    { bookmarks: [], folders: [] },
+    parseBackup(formatBackup([], styled)),
+    "replace",
+    1,
+    (() => {
+      let n = 0;
+      return () => `id${++n}`;
+    })(),
+  );
+  expect(result.folders).toEqual([
+    { id: "id1", name: "live", icon: "cloud", color: "#aabbcc" },
+    { id: "id2", name: "plain" },
+  ]);
+});
+
+it("accepts string and object folders, merges styles and rejects bad ones", () => {
+  const parsed = parseBackup(
+    JSON.stringify({
+      folders: ["a", { name: "b", icon: "git-branch", color: "#FFF" }],
+      bookmarks: [],
+    }),
+  );
+  expect(parsed.folders).toEqual([
+    { name: "a" },
+    { name: "b", icon: "git-branch", color: "#ffffff" },
+  ]);
+  const current = {
+    bookmarks: [],
+    folders: [{ id: "f", name: "b", icon: "cloud", color: "#000000" }],
+  };
+  expect(applyBackup(current, parsed, "merge", 1, () => "n").folders).toEqual([
+    { id: "f", name: "b", icon: "git-branch", color: "#ffffff" },
+    { id: "n", name: "a" },
+  ]);
+  expect(() =>
+    parseBackup('{"folders":[{"name":"x","icon":"nope"}],"bookmarks":[]}'),
+  ).toThrow(/folders\[0\]: unknown folder icon/);
+  expect(() =>
+    parseBackup('{"folders":[{"name":"x","color":"red"}],"bookmarks":[]}'),
+  ).toThrow(/folders\[0\]: color must be a hex/);
+});

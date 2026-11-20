@@ -395,6 +395,73 @@ try {
   await bar.locator(".folder-name", { hasText: "Archive" }).waitFor();
   assert.deepEqual(await folderNames(), ["Infra", "Archive"]);
 
+  const archive = bar.locator(".folder", { hasText: "Archive" });
+  await archive.locator(".folder-header").hover();
+  await archive
+    .getByRole("button", { name: "Icon and color of folder Archive" })
+    .click();
+  const picker = bar.locator(".picker");
+  await picker.waitFor();
+  await picker.getByLabel("Search folder icons").fill("cloud");
+  await picker.getByRole("button", { name: "cloud", exact: true }).click();
+  await picker.getByRole("button", { name: "Color #e5484d" }).click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.querySelectorAll(".folder")[1]
+        .querySelector(".folder-glyph svg")?.style.color === "rgb(229, 72, 77)",
+  );
+  const cloudShape = await archive
+    .locator(".folder-glyph svg")
+    .evaluate((svg) => svg.innerHTML);
+  assert.match(cloudShape, /<path/);
+  assert.equal(
+    await archive
+      .locator(".folder-glyph svg")
+      .evaluate((svg) => getComputedStyle(svg).transform),
+    "none",
+    "folder icon must not rotate with the chevron",
+  );
+  assert.equal(
+    await archive.locator(".folder-glyph svg").getAttribute("viewBox"),
+    "0 0 24 24",
+  );
+  await picker.getByLabel("Custom color (hex)").fill("zzz");
+  assert.match(await picker.locator(".picker-hint").innerText(), /hex color/);
+  await picker.getByLabel("Custom color (hex)").fill("#1F6FEB");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("gh-bookmarks")
+        .shadowRoot.querySelectorAll(".folder")[1]
+        .querySelector(".folder-glyph svg")?.style.color ===
+      "rgb(31, 111, 235)",
+  );
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "detached" });
+  const stored = await worker.evaluate(async () =>
+    (await chrome.storage.local.get("folders")).folders.find(
+      (folder) => folder.name === "Archive",
+    ),
+  );
+  assert.equal(stored.icon, "cloud");
+  assert.equal(stored.color, "#1f6feb");
+  await archive.locator(".folder-header").hover();
+  await archive
+    .getByRole("button", { name: "Icon and color of folder Archive" })
+    .click();
+  await bar.getByRole("button", { name: "No color" }).click();
+  await bar.getByRole("button", { name: "No icon" }).click();
+  await page.keyboard.press("Escape");
+  const cleared = await worker.evaluate(async () =>
+    (await chrome.storage.local.get("folders")).folders.find(
+      (folder) => folder.name === "Archive",
+    ),
+  );
+  assert.equal(cleared.icon, undefined);
+  assert.equal(cleared.color, undefined);
+
   const arrow = () => bar.locator(".side-toggle path").getAttribute("d");
   const leftArrow = "M13 8H3m4-4L3 8l4 4";
   const rightArrow = "M3 8h10m-4-4 4 4-4 4";

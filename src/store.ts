@@ -12,6 +12,7 @@ import {
   type State,
 } from "./domain";
 import { LocalizedError } from "./i18n";
+import { normalizeColor, normalizeIcon } from "./domain";
 import { applyBackup, parseBackup, type ImportMode } from "./transfer";
 
 export async function readState(): Promise<State> {
@@ -160,6 +161,37 @@ export async function renameFolder(id: string, name: string): Promise<void> {
       folders: folders.map((folder) =>
         folder.id === id ? { ...folder, name: clean } : folder,
       ),
+    });
+  });
+}
+
+export interface FolderStyle {
+  icon: string | null;
+  color: string | null;
+}
+
+export async function styleFolder(
+  id: string,
+  style: FolderStyle,
+): Promise<void> {
+  await serialize(async () => {
+    const { folders } = await readState();
+    if (!folders.some((folder) => folder.id === id)) return;
+    const icon = style.icon === null ? undefined : normalizeIcon(style.icon);
+    const color =
+      style.color === null ? undefined : normalizeColor(style.color);
+    if (style.icon !== null && !icon) throw new LocalizedError("errBadIcon");
+    if (style.color !== null && !color) throw new LocalizedError("errBadColor");
+    await chrome.storage.local.set({
+      folders: folders.map((folder) => {
+        if (folder.id !== id) return folder;
+        return {
+          id: folder.id,
+          name: folder.name,
+          ...(icon ? { icon } : {}),
+          ...(color ? { color } : {}),
+        };
+      }),
     });
   });
 }

@@ -8,6 +8,7 @@ import {
   removeFolder,
   renameBookmark,
   renameFolder,
+  styleFolder,
   removeBookmark,
   reorderBookmark,
   reorderFolder,
@@ -189,4 +190,44 @@ it("renames folders, trims, ignores unknown ids and rejects duplicates", async (
   await renameFolder(infra!.id, "   ");
   expect(writes).toHaveLength(before);
   expect((await readState()).folders[0]?.id).toBe(infra!.id);
+});
+
+it("styles folders with an icon and color and clears them", async () => {
+  await addFolder("Infra");
+  const id = (await readState()).folders[0]!.id;
+  await styleFolder(id, { icon: "cloud", color: "#ABCDEF" });
+  expect((await readState()).folders[0]).toEqual({
+    id,
+    name: "Infra",
+    icon: "cloud",
+    color: "#abcdef",
+  });
+  await renameFolder(id, "Platform");
+  expect((await readState()).folders[0]).toMatchObject({
+    name: "Platform",
+    icon: "cloud",
+    color: "#abcdef",
+  });
+  await styleFolder(id, { icon: null, color: "#112233" });
+  expect((await readState()).folders[0]).toEqual({
+    id,
+    name: "Platform",
+    color: "#112233",
+  });
+  await styleFolder(id, { icon: null, color: null });
+  expect((await readState()).folders[0]).toEqual({ id, name: "Platform" });
+});
+
+it("rejects unknown icons and invalid colors without writing", async () => {
+  await addFolder("Infra");
+  const id = (await readState()).folders[0]!.id;
+  const before = writes.length;
+  await expect(
+    styleFolder(id, { icon: "<script>", color: null }),
+  ).rejects.toThrow(/icon/);
+  await expect(
+    styleFolder(id, { icon: null, color: "url(x)" }),
+  ).rejects.toThrow(/color/i);
+  await styleFolder("missing", { icon: "cloud", color: null });
+  expect(writes).toHaveLength(before);
 });
