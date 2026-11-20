@@ -45,18 +45,22 @@ The storage keys and identity fields come from [domain.ts](../src/domain.ts) and
 | folders    Folder[] of { id, name }               |
 | hosts      approved GHES hostnames[]              |
 | settings   open, pinned, side, width,             |
-|            handleY, theme                         |
+|            handleY, theme, language               |
 |                                                   |
 +---------------------------------------------------+
 ```
 
-This uses mdxcn's [GraphSpec Markdown representation](https://mdxcn.dev/docs/graph-spec). Bookmark `label` overrides the displayed name only; the saved repository identity never changes. Deleting a folder moves its bookmarks back to the top level. `handleY` is the vertical handle position (0–100) and `theme` is `auto`, `light`, or `dark`. `width` is clamped to 260–520 pixels; the default is 320. Repository identity comparisons fold owner and repository casing, while the saved URL preserves their display casing.
+This uses mdxcn's [GraphSpec Markdown representation](https://mdxcn.dev/docs/graph-spec). Bookmark `label` overrides the displayed name only; the saved repository identity never changes. Deleting a folder moves its bookmarks back to the top level. `handleY` is the vertical handle position (0–100) and `theme` is `auto`, `light`, or `dark`. `language` is `auto` (follow the browser), `en`, or `es`. The order of the `folders` array is the display order and is changed with the `reorder-folder` message. `width` is clamped to 260–520 pixels; the default is 320. Repository identity comparisons fold owner and repository casing, while the saved URL preserves their display casing.
 
 GitHub.com uses a manifest content script. GHES hosts are registered dynamically after an exact optional HTTPS host permission is granted from the options page. Registration persists across browser sessions. Startup reconciliation drops hosts whose permission was revoked and unregisters stale scripts. Removal unregisters the specific host script and revokes its specific origin permission.
 
 The content script mounts one closed Shadow DOM sidebar per page. The closed tree limits direct access to cross-host bookmark names from page scripts, though a rendered sidebar is not a hard security boundary against the host page. It watches GitHub navigation events and a debounced DOM observer for repository header replacement. The compact repository action is inserted into the existing action list where available, with a repository-header fallback. It never calls GitHub's native Star control. Search, reordering, docking, pinning, and resizing are local UI operations; persistent changes go through the background context.
 
 The repository action is placed by trying targets in priority order, and each must be visible: GitHub's `repo-header-actions` list (or the legacy `pagehead-actions` list) first on any repository page, then header and heading fallbacks on a repository's main page only. The page is re-checked whenever the DOM changes, so a header that renders late, or is re-rendered, is picked up and the button is moved to the best target. If nothing is found within 2.5 seconds on a repository's main page, a floating button is used until a native target appears.
+
+## Interface language
+
+[i18n.ts](../src/i18n.ts) holds the English dictionary and a Spanish dictionary typed as `Record<Key, string>`, so a missing Spanish key fails the TypeScript build; a unit test also checks that placeholders match. The sidebar, the page button, and the options page resolve `settings.language` (or `navigator.language` for `auto`) and re-apply their labels when it changes, which reaches every open tab through the existing storage change event. Errors raised by the background cross the message boundary as `{ error, errorKey, errorParams }` and are rebuilt as `LocalizedError`, so they are shown in the user's language; unknown messages fall back to the raw text. The extension name, short name, description, and toolbar title live in `_locales/<lang>/messages.json` and follow the browser language, since the manifest cannot read extension settings.
 
 ## Backup format
 

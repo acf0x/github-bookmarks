@@ -45,7 +45,9 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 - Use the header controls to move the sidebar between left and right. Drag its inner edge to resize it. These preferences persist locally.
 - Drag the edge handle up or down to reposition it. Drag it across the middle of the screen to dock the sidebar on the other side.
 - Use the pencil on a saved row to give it a custom name; an empty name restores the default.
-- Use the plus in the **Saved repositories** header to create folders. Assign a repository with the row's folder selector or by dragging it onto a folder, and expand or collapse folders with their arrow.
+- Use the folder-with-plus icon in the **Saved repositories** header to create folders. Assign a repository with the row's folder selector or by dragging it onto a folder, and expand or collapse folders with their arrow. Drag a folder by its grip, or use its up/down buttons, to reorder folders.
+- Rename, move, and delete controls appear as a floating menu over a row or folder when you hover it or focus it with the keyboard, so names are shown in full otherwise.
+- The interface is available in English and Spanish. Pick **Automatic** (follows the browser), **English**, or **Español** under **Settings & data** in the sidebar or on the options page.
 - The sun button in the footer switches between light and dark. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
 - The sliders button in the footer opens **Settings & data**: export the list as a JSON file, import a JSON file, or edit the whole list as JSON and **Apply (replace)** or **Merge** it. A link there opens Enterprise host settings.
 - Search by owner, repository name, or hostname. Drag rows to reorder them, or use each row's **Move up** and **Move down** buttons with the keyboard. Links keep normal browser behavior, including open in a new tab.

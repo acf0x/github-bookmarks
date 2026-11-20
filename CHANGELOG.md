@@ -8,6 +8,11 @@
 - Fix the side-toggle arrow: it now points toward the side the sidebar will move to, and its tooltip updates.
 - Fix the **Add favorite** button not appearing: it is now placed next to Star/Fork, re-placed when GitHub re-renders its header, and falls back to a floating button.
 - Stop key presses inside the sidebar from triggering GitHub's keyboard shortcuts.
+- Add Spanish. Every string in the sidebar, the GitHub button, the options page, import errors, and the extension name/description is translated. Choose **Automatic**, **English**, or **Español** under Settings & data or on the options page; Automatic follows the browser language. The change applies immediately.
+- Folders can be reordered by dragging them, or with each folder's up/down buttons.
+- The sidebar background now matches GitHub's header: white in light mode and `#010409` in dark mode.
+- Row and folder actions (rename, move, delete, folder selector) are now a floating menu over the name that appears only on hover or keyboard focus. They no longer reserve space, so names are not truncated.
+- Replace the plain "+" next to Saved repositories with a folder-with-plus icon.
 
 ## 0.2.0 — 2026-11-19
 
