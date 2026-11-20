@@ -203,3 +203,47 @@ it("accepts string and object folders, merges styles and rejects bad ones", () =
     parseBackup('{"folders":[{"name":"x","color":"red"}],"bookmarks":[]}'),
   ).toThrow(/folders\[0\]: color must be a hex/);
 });
+
+it("keeps collapsed state out of the export and across an import by name", () => {
+  const current = {
+    bookmarks: [],
+    folders: [
+      { id: "f1", name: "live", collapsed: true },
+      { id: "f2", name: "plain" },
+    ],
+  };
+  const backup = createBackup([], current.folders);
+  expect(JSON.stringify(backup)).not.toContain("collapsed");
+  const replaced = applyBackup(
+    current,
+    parseBackup(
+      JSON.stringify({ folders: ["live", "plain", "new"], bookmarks: [] }),
+    ),
+    "replace",
+    1,
+    () => "n",
+  );
+  expect(replaced.folders).toEqual([
+    { id: "f1", name: "live", collapsed: true },
+    { id: "f2", name: "plain" },
+    { id: "n", name: "new" },
+  ]);
+  const merged = applyBackup(
+    current,
+    parseBackup(
+      JSON.stringify({
+        folders: [{ name: "live", color: "#ffffff" }],
+        bookmarks: [],
+      }),
+    ),
+    "merge",
+    1,
+    () => "n",
+  );
+  expect(merged.folders[0]).toEqual({
+    id: "f1",
+    name: "live",
+    collapsed: true,
+    color: "#ffffff",
+  });
+});

@@ -28,12 +28,6 @@ it("validates rename, folder and appearance messages", () => {
   expect(validateMessage({ type: "add-folder", name: "Infra" })).not.toBeNull();
   expect(validateMessage({ type: "remove-folder", id: 3 })).toBeNull();
   expect(
-    validateMessage({ type: "move-folder", id: "a", folderId: null }),
-  ).not.toBeNull();
-  expect(
-    validateMessage({ type: "move-folder", id: "a", folderId: 1 }),
-  ).toBeNull();
-  expect(
     validateMessage({
       type: "settings",
       patch: { handleY: 50, theme: "dark" },
@@ -66,11 +60,7 @@ it("validates import and open-options messages", () => {
   ).toBeNull();
 });
 
-it("validates folder reorder and language messages", () => {
-  expect(
-    validateMessage({ type: "reorder-folder", id: "a", targetId: "b" }),
-  ).toEqual({ type: "reorder-folder", id: "a", targetId: "b" });
-  expect(validateMessage({ type: "reorder-folder", id: "a" })).toBeNull();
+it("validates language messages", () => {
   expect(
     validateMessage({ type: "settings", patch: { language: "es" } }),
   ).not.toBeNull();
@@ -117,4 +107,59 @@ it("validates folder style messages", () => {
       color: "x".repeat(17),
     }),
   ).toBeNull();
+});
+
+it("validates placement and collapse messages", () => {
+  expect(
+    validateMessage({
+      type: "place-bookmark",
+      id: "a",
+      folderId: "f",
+      beforeId: null,
+    }),
+  ).toEqual({ type: "place-bookmark", id: "a", folderId: "f", beforeId: null });
+  expect(
+    validateMessage({
+      type: "place-bookmark",
+      id: "a",
+      folderId: null,
+      beforeId: "b",
+    }),
+  ).not.toBeNull();
+  for (const bad of [
+    { type: "place-bookmark", id: "a", folderId: "f" },
+    { type: "place-bookmark", id: "a", beforeId: null },
+    { type: "place-bookmark", id: 1, folderId: null, beforeId: null },
+    { type: "place-bookmark", id: "a", folderId: 3, beforeId: null },
+    { type: "place-bookmark", id: "a", folderId: null, beforeId: {} },
+    {
+      type: "place-bookmark",
+      id: "a",
+      folderId: "x".repeat(2048),
+      beforeId: null,
+    },
+  ])
+    expect(validateMessage(bad), JSON.stringify(bad)).toBeNull();
+  expect(
+    validateMessage({ type: "place-folder", id: "a", beforeId: null }),
+  ).toEqual({ type: "place-folder", id: "a", beforeId: null });
+  expect(validateMessage({ type: "place-folder", id: "a" })).toBeNull();
+  expect(
+    validateMessage({ type: "place-folder", id: "a", beforeId: 4 }),
+  ).toBeNull();
+  expect(
+    validateMessage({ type: "collapse-folder", id: "a", collapsed: true }),
+  ).toEqual({ type: "collapse-folder", id: "a", collapsed: true });
+  expect(
+    validateMessage({ type: "collapse-folder", id: "a", collapsed: "yes" }),
+  ).toBeNull();
+  for (const retired of ["reorder", "reorder-folder", "move-folder"])
+    expect(
+      validateMessage({
+        type: retired,
+        id: "a",
+        targetId: "b",
+        folderId: null,
+      }),
+    ).toBeNull();
 });

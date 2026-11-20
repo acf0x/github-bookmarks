@@ -11,10 +11,10 @@ import {
   removeFolder,
   renameFolder,
   styleFolder,
-  moveToFolder,
+  moveBookmarkTo,
+  moveFolderTo,
   removeBookmark,
-  reorderBookmark,
-  reorderFolder,
+  setFolderCollapsed,
   toggleBookmark,
   updateSettings,
 } from "./store";
@@ -71,12 +71,6 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
         case "remove":
           respond({ ok: true, data: await removeBookmark(message.id) });
           break;
-        case "reorder":
-          respond({
-            ok: true,
-            data: await reorderBookmark(message.id, message.targetId),
-          });
-          break;
         case "rename":
           await renameBookmark(message.id, message.label);
           respond({ ok: true });
@@ -87,10 +81,6 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           break;
         case "remove-folder":
           await removeFolder(message.id);
-          respond({ ok: true });
-          break;
-        case "move-folder":
-          await moveToFolder(message.id, message.folderId);
           respond({ ok: true });
           break;
         case "rename-folder":
@@ -104,11 +94,17 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           });
           respond({ ok: true });
           break;
-        case "reorder-folder":
-          respond({
-            ok: true,
-            data: await reorderFolder(message.id, message.targetId),
-          });
+        case "place-bookmark":
+          await moveBookmarkTo(message.id, message.folderId, message.beforeId);
+          respond({ ok: true });
+          break;
+        case "place-folder":
+          await moveFolderTo(message.id, message.beforeId);
+          respond({ ok: true });
+          break;
+        case "collapse-folder":
+          await setFolderCollapsed(message.id, message.collapsed);
+          respond({ ok: true });
           break;
         case "settings":
           respond({ ok: true, data: await updateSettings(message.patch) });

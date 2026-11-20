@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   filterBookmarks,
   isRepositoryDocument,
-  moveBookmark,
-  moveItem,
+  placeBookmark,
+  placeFolder,
   normalizeColor,
   normalizeIcon,
   validateFolders,
@@ -87,24 +87,13 @@ describe("bookmark state", () => {
     expect(filterBookmarks(items, " TWO ")).toEqual([items[1]]);
   });
 
-  it("moves bookmarks and clamps settings", () => {
-    expect(
-      moveBookmark(items, items[0]!.id, items[2]!.id).map((x) => x.name),
-    ).toEqual(["two", "one", "one"]);
+  it("clamps and validates settings", () => {
     expect(
       validateSettings({ width: 900, side: "left", pinned: true }).width,
     ).toBe(520);
     expect(validateSettings({ width: 100 }).width).toBe(260);
     expect(validateSettings({ language: "es" }).language).toBe("es");
     expect(validateSettings({ language: "de" }).language).toBe("auto");
-    const folders = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    expect(moveItem(folders, "c", "a").map((x) => x.id)).toEqual([
-      "c",
-      "a",
-      "b",
-    ]);
-    expect(moveItem(folders, "a", "a")).toBe(folders);
-    expect(moveItem(folders, "z", "a")).toBe(folders);
   });
 });
 
@@ -152,6 +141,98 @@ describe("folder appearance", () => {
       ]),
     ).toEqual([
       { id: "a", name: "A", icon: "cloud", color: "#aabbcc" },
+      { id: "b", name: "B" },
+      { id: "c", name: "C" },
+    ]);
+  });
+});
+
+describe("placing folders and bookmarks", () => {
+  const folder = (id: string) => ({ id, name: id.toUpperCase() });
+  const names = (list: { id: string }[]) => list.map((item) => item.id);
+  const id = (name: string) => `https://github.com/o/${name}`;
+  const bm = (name: string, folderId?: string): Bookmark => ({
+    ...make(id(name)),
+    ...(folderId ? { folderId } : {}),
+  });
+  const summary = (list: Bookmark[]) =>
+    list.map((item) => `${item.name}:${item.folderId ?? "-"}`).join(" ");
+
+  it("places a folder before another or at the end", () => {
+    const folders = [folder("a"), folder("b"), folder("c")];
+    expect(names(placeFolder(folders, "c", "a"))).toEqual(["c", "a", "b"]);
+    expect(names(placeFolder(folders, "a", "c"))).toEqual(["b", "a", "c"]);
+    expect(names(placeFolder(folders, "a", null))).toEqual(["b", "c", "a"]);
+  });
+
+  it("returns the same array when nothing moves or ids are unknown", () => {
+    const folders = [folder("a"), folder("b")];
+    expect(placeFolder(folders, "a", "a")).toBe(folders);
+    expect(placeFolder(folders, "a", "b")).toBe(folders);
+    expect(placeFolder(folders, "b", null)).toBe(folders);
+    expect(placeFolder(folders, "z", "a")).toBe(folders);
+    expect(placeFolder(folders, "a", "z")).toBe(folders);
+  });
+
+  it("places a bookmark before another one inside a folder", () => {
+    const list = [bm("a1", "A"), bm("b1", "B"), bm("a2", "A"), bm("x")];
+    expect(summary(placeBookmark(list, id("a2"), "A", id("a1")))).toBe(
+      "a2:A a1:A b1:B x:-",
+    );
+    expect(summary(placeBookmark(list, id("a1"), "A", null))).toBe(
+      "b1:B a2:A a1:A x:-",
+    );
+  });
+
+  it("moves between folders, keeping the other folders untouched", () => {
+    const list = [bm("a1", "A"), bm("b1", "B"), bm("a2", "A"), bm("x")];
+    expect(summary(placeBookmark(list, id("x"), "B", id("b1")))).toBe(
+      "a1:A x:B b1:B a2:A",
+    );
+    expect(summary(placeBookmark(list, id("a1"), "B", null))).toBe(
+      "b1:B a1:B a2:A x:-",
+    );
+  });
+
+  it("takes a bookmark out of its folder, to the end of the unfiled ones", () => {
+    const list = [bm("x"), bm("a1", "A"), bm("y"), bm("a2", "A")];
+    const next = placeBookmark(list, id("a1"), null, null);
+    expect(summary(next)).toBe("x:- y:- a1:- a2:A");
+    expect(next.find((item) => item.name === "a1")).not.toHaveProperty(
+      "folderId",
+    );
+    expect(summary(placeBookmark(list, id("a2"), null, id("x")))).toBe(
+      "a2:- x:- a1:A y:-",
+    );
+  });
+
+  it("appends to an empty folder and ignores unknown ids and no-ops", () => {
+    const list = [bm("x"), bm("y")];
+    expect(summary(placeBookmark(list, id("x"), "A", null))).toBe("y:- x:A");
+    expect(placeBookmark(list, id("z"), "A", null)).toBe(list);
+    expect(placeBookmark(list, id("x"), null, id("z"))).toBe(list);
+    expect(placeBookmark(list, id("x"), null, id("x"))).toBe(list);
+    expect(placeBookmark(list, id("y"), null, null)).toBe(list);
+  });
+
+  it("does not mutate its input", () => {
+    const list = [bm("a1", "A"), bm("x")];
+    const snapshot = JSON.stringify(list);
+    placeBookmark(list, id("a1"), null, null);
+    expect(JSON.stringify(list)).toBe(snapshot);
+  });
+});
+
+describe("collapsed folders", () => {
+  it("keeps collapsed only when it is exactly true", () => {
+    expect(
+      validateFolders([
+        { id: "a", name: "A", collapsed: true },
+        { id: "b", name: "B", collapsed: "yes" },
+        { id: "c", name: "C", collapsed: false },
+      ]),
+    ).toEqual([
+      { id: "a", name: "A", collapsed: true },
       { id: "b", name: "B" },
       { id: "c", name: "C" },
     ]);

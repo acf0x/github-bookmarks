@@ -3,15 +3,15 @@ import { parseRepository } from "../src/domain";
 import {
   addFolder,
   importBackup,
-  moveToFolder,
+  moveBookmarkTo,
+  moveFolderTo,
+  setFolderCollapsed,
   readState,
   removeFolder,
   renameBookmark,
   renameFolder,
   styleFolder,
   removeBookmark,
-  reorderBookmark,
-  reorderFolder,
   toggleBookmark,
   updateSettings,
 } from "../src/store";
@@ -52,8 +52,9 @@ it("prevents duplicates, removes, reorders, and persists settings", async () => 
   const second = "https://github.company.example/acme/other";
   await toggleBookmark(first);
   await toggleBookmark(second);
-  await reorderBookmark(
+  await moveBookmarkTo(
     parseRepository(first)!.id,
+    null,
     parseRepository(second)!.id,
   );
   expect((await readState()).bookmarks[0]?.name).toBe("tool");
@@ -85,9 +86,9 @@ it("groups bookmarks in folders and ungroups them on folder removal", async () =
   await addFolder("  Infra  ");
   const folder = (await readState()).folders[0]!;
   expect(folder.name).toBe("Infra");
-  await moveToFolder(id, "missing");
+  await moveBookmarkTo(id, "missing", null);
   expect((await readState()).bookmarks[0]?.folderId).toBeUndefined();
-  await moveToFolder(id, folder.id);
+  await moveBookmarkTo(id, folder.id, null);
   expect((await readState()).bookmarks[0]?.folderId).toBe(folder.id);
   await removeFolder(folder.id);
   const state = await readState();
@@ -146,21 +147,86 @@ it("rejects invalid imports without touching stored data", async () => {
   expect((await readState()).bookmarks).toHaveLength(1);
 });
 
-it("reorders folders and ignores unknown ids", async () => {
+it("places folders before another one or at the end and ignores no-ops", async () => {
   await addFolder("A");
   await addFolder("B");
   await addFolder("C");
-  const [a, , c] = (await readState()).folders;
-  await reorderFolder(c!.id, a!.id);
-  expect((await readState()).folders.map((item) => item.name)).toEqual([
-    "C",
-    "A",
-    "B",
-  ]);
+  const [a, b, c] = (await readState()).folders;
+  const order = async () =>
+    (await readState()).folders.map((item) => item.name);
+  await moveFolderTo(c!.id, a!.id);
+  expect(await order()).toEqual(["C", "A", "B"]);
+  await moveFolderTo(c!.id, null);
+  expect(await order()).toEqual(["A", "B", "C"]);
   const before = writes.length;
-  await reorderFolder("missing", a!.id);
-  await reorderFolder(a!.id, a!.id);
+  await moveFolderTo("missing", a!.id);
+  await moveFolderTo(a!.id, a!.id);
+  await moveFolderTo(a!.id, b!.id);
+  await moveFolderTo(a!.id, "missing");
   expect(writes).toHaveLength(before);
+});
+
+it("places bookmarks inside and across folders", async () => {
+  await addFolder("A");
+  await addFolder("B");
+  const [a, b] = (await readState()).folders;
+  for (const name of ["one", "two", "three"])
+    await toggleBookmark(`https://github.com/o/${name}`);
+  const ids = (await readState()).bookmarks.map((item) => item.id);
+  const by = async () =>
+    (await readState()).bookmarks.map(
+      (item) =>
+        `${item.name}:${item.folderId === a!.id ? "A" : item.folderId === b!.id ? "B" : "-"}`,
+    );
+  expect(await by()).toEqual(["three:-", "two:-", "one:-"]);
+  await moveBookmarkTo(ids[0]!, a!.id, null);
+  await moveBookmarkTo(ids[1]!, a!.id, null);
+  expect(await by()).toEqual(["one:-", "three:A", "two:A"]);
+  const inA = (await readState()).bookmarks
+    .filter((item) => item.folderId === a!.id)
+    .map((item) => item.name);
+  expect(inA).toEqual(["three", "two"]);
+  await moveBookmarkTo(ids[0]!, a!.id, ids[1]!);
+  expect(
+    (await readState()).bookmarks
+      .filter((item) => item.folderId === a!.id)
+      .map((item) => item.name),
+  ).toEqual(["three", "two"]);
+  await moveBookmarkTo(ids[2]!, b!.id, null);
+  expect(
+    (await readState()).bookmarks.find((i) => i.id === ids[2])?.folderId,
+  ).toBe(b!.id);
+  await moveBookmarkTo(ids[0]!, null, null);
+  expect(
+    (await readState()).bookmarks.find((i) => i.id === ids[0]),
+  ).not.toHaveProperty("folderId");
+});
+
+it("persists collapsed folders and keeps the flag through rename and style", async () => {
+  await addFolder("A");
+  await addFolder("B");
+  const [a, b] = (await readState()).folders;
+  await setFolderCollapsed(a!.id, true);
+  expect((await readState()).folders.map((item) => item.collapsed)).toEqual([
+    true,
+    undefined,
+  ]);
+  await renameFolder(a!.id, "Renamed");
+  await styleFolder(a!.id, { icon: "cloud", color: "#112233" });
+  expect((await readState()).folders[0]).toEqual({
+    id: a!.id,
+    name: "Renamed",
+    icon: "cloud",
+    color: "#112233",
+    collapsed: true,
+  });
+  const before = writes.length;
+  await setFolderCollapsed(a!.id, true);
+  await setFolderCollapsed("missing", true);
+  await setFolderCollapsed(b!.id, false);
+  expect(writes).toHaveLength(before);
+  await setFolderCollapsed(a!.id, false);
+  expect((await readState()).folders[0]).not.toHaveProperty("collapsed");
 });
 
 it("persists the interface language and defaults to auto", async () => {

@@ -1,7 +1,7 @@
 import {
   DEFAULT_SETTINGS,
-  moveBookmark,
-  moveItem,
+  placeBookmark,
+  placeFolder,
   parseRepository,
   validateBookmarks,
   validateFolders,
@@ -100,30 +100,16 @@ export async function removeFolder(id: string): Promise<void> {
   });
 }
 
-export async function moveToFolder(
+export async function moveBookmarkTo(
   id: string,
   folderId: string | null,
+  beforeId: string | null,
 ): Promise<void> {
   await serialize(async () => {
     const { bookmarks, folders } = await readState();
     if (folderId && !folders.some((folder) => folder.id === folderId)) return;
-    await chrome.storage.local.set({
-      bookmarks: bookmarks.map((item) =>
-        item.id === id ? { ...item, folderId: folderId ?? undefined } : item,
-      ),
-    });
-  });
-}
-
-export async function reorderBookmark(
-  id: string,
-  targetId: string,
-): Promise<Bookmark[]> {
-  return serialize(async () => {
-    const { bookmarks } = await readState();
-    const next = moveBookmark(bookmarks, id, targetId);
+    const next = placeBookmark(bookmarks, id, folderId, beforeId);
     if (next !== bookmarks) await chrome.storage.local.set({ bookmarks: next });
-    return next;
   });
 }
 
@@ -190,21 +176,41 @@ export async function styleFolder(
           name: folder.name,
           ...(icon ? { icon } : {}),
           ...(color ? { color } : {}),
+          ...(folder.collapsed ? { collapsed: true } : {}),
         };
       }),
     });
   });
 }
 
-export async function reorderFolder(
+export async function moveFolderTo(
   id: string,
-  targetId: string,
-): Promise<Folder[]> {
-  return serialize(async () => {
+  beforeId: string | null,
+): Promise<void> {
+  await serialize(async () => {
     const { folders } = await readState();
-    const next = moveItem(folders, id, targetId);
+    const next = placeFolder(folders, id, beforeId);
     if (next !== folders) await chrome.storage.local.set({ folders: next });
-    return next;
+  });
+}
+
+export async function setFolderCollapsed(
+  id: string,
+  collapsed: boolean,
+): Promise<void> {
+  await serialize(async () => {
+    const { folders } = await readState();
+    const folder = folders.find((entry) => entry.id === id);
+    if (!folder || (folder.collapsed === true) === collapsed) return;
+    await chrome.storage.local.set({
+      folders: folders.map((entry) => {
+        if (entry.id !== id) return entry;
+        const next: Folder = { ...entry };
+        if (collapsed) next.collapsed = true;
+        else delete next.collapsed;
+        return next;
+      }),
+    });
   });
 }
 

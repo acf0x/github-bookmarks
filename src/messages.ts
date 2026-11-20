@@ -5,12 +5,17 @@ export type Message =
   | { type: "state" }
   | { type: "toggle"; url: string }
   | { type: "remove"; id: string }
-  | { type: "reorder"; id: string; targetId: string }
   | { type: "rename"; id: string; label: string }
   | { type: "add-folder"; name: string }
   | { type: "remove-folder"; id: string }
-  | { type: "move-folder"; id: string; folderId: string | null }
-  | { type: "reorder-folder"; id: string; targetId: string }
+  | {
+      type: "place-bookmark";
+      id: string;
+      folderId: string | null;
+      beforeId: string | null;
+    }
+  | { type: "place-folder"; id: string; beforeId: string | null }
+  | { type: "collapse-folder"; id: string; collapsed: boolean }
   | { type: "rename-folder"; id: string; name: string }
   | {
       type: "style-folder";
@@ -38,13 +43,6 @@ export function validateMessage(value: unknown): Message | null {
       return typeof data.id === "string" && data.id.length < 2048
         ? { type: "remove", id: data.id }
         : null;
-    case "reorder":
-      return typeof data.id === "string" &&
-        typeof data.targetId === "string" &&
-        data.id.length < 2048 &&
-        data.targetId.length < 2048
-        ? { type: "reorder", id: data.id, targetId: data.targetId }
-        : null;
     case "rename":
       return typeof data.id === "string" &&
         data.id.length < 2048 &&
@@ -61,13 +59,6 @@ export function validateMessage(value: unknown): Message | null {
     case "remove-folder":
       return typeof data.id === "string" && data.id.length < 2048
         ? { type: "remove-folder", id: data.id }
-        : null;
-    case "move-folder":
-      return typeof data.id === "string" &&
-        data.id.length < 2048 &&
-        (data.folderId === null ||
-          (typeof data.folderId === "string" && data.folderId.length < 2048))
-        ? { type: "move-folder", id: data.id, folderId: data.folderId }
         : null;
     case "rename-folder":
       return typeof data.id === "string" &&
@@ -91,12 +82,33 @@ export function validateMessage(value: unknown): Message | null {
             color: data.color,
           }
         : null;
-    case "reorder-folder":
+    case "place-bookmark": {
+      const ref = (value: unknown) =>
+        value === null || (typeof value === "string" && value.length < 2048);
       return typeof data.id === "string" &&
-        typeof data.targetId === "string" &&
         data.id.length < 2048 &&
-        data.targetId.length < 2048
-        ? { type: "reorder-folder", id: data.id, targetId: data.targetId }
+        ref(data.folderId) &&
+        ref(data.beforeId)
+        ? {
+            type: "place-bookmark",
+            id: data.id,
+            folderId: data.folderId as string | null,
+            beforeId: data.beforeId as string | null,
+          }
+        : null;
+    }
+    case "place-folder":
+      return typeof data.id === "string" &&
+        data.id.length < 2048 &&
+        (data.beforeId === null ||
+          (typeof data.beforeId === "string" && data.beforeId.length < 2048))
+        ? { type: "place-folder", id: data.id, beforeId: data.beforeId }
+        : null;
+    case "collapse-folder":
+      return typeof data.id === "string" &&
+        data.id.length < 2048 &&
+        typeof data.collapsed === "boolean"
+        ? { type: "collapse-folder", id: data.id, collapsed: data.collapsed }
         : null;
     case "settings": {
       if (

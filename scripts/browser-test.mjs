@@ -602,9 +602,11 @@ try {
     "a cancelled rename must not leave the folder menu open",
   );
   await firstFolder.hover();
-  await firstFolder
-    .getByRole("button", { name: /^Move folder .* up$/ })
-    .click();
+  const firstUp = firstFolder.getByRole("button", {
+    name: /^Move folder .* up$/,
+  });
+  assert.equal(await firstUp.getAttribute("aria-disabled"), "true");
+  await firstUp.click({ force: true });
   await page.mouse.move(300, 600);
   assert.ok(
     (await menuVisibility()).every((value) => value === "hidden"),
@@ -808,6 +810,385 @@ try {
   await enterprise.goto("https://github.company.example/acme/fallback");
   await enterprise.locator("header .ghb-action").waitFor();
   await enterprise.close();
+
+  // ---- moving and collapsing: real mouse drags on a known layout
+  const repo = (name, folderId) => ({
+    id: `https://github.com/acme/${name}`,
+    origin: "https://github.com",
+    owner: "acme",
+    name,
+    url: `https://github.com/acme/${name}`,
+    addedAt: 1,
+    ...(folderId ? { folderId } : {}),
+  });
+  const seed = (bookmarks) =>
+    worker.evaluate(
+      async (data) => {
+        await chrome.storage.local.set(data);
+      },
+      {
+        settings: {
+          open: true,
+          pinned: false,
+          side: "right",
+          width: 360,
+          handleY: 40,
+          theme: "light",
+          language: "en",
+        },
+        folders: [
+          { id: "f-a", name: "Alpha" },
+          { id: "f-b", name: "Beta" },
+        ],
+        bookmarks,
+      },
+    );
+  const order = async () => {
+    const data = await worker.evaluate(() =>
+      chrome.storage.local.get(["bookmarks", "folders"]),
+    );
+    return {
+      folders: data.folders.map((folder) => folder.name),
+      items: data.bookmarks.map(
+        (item) => `${item.name}:${item.folderId?.replace("f-", "") ?? "-"}`,
+      ),
+    };
+  };
+  const dnd = await context.newPage();
+  await dnd.route("https://github.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: repoHtml }),
+  );
+  await dnd.goto("https://github.com/acme/tool");
+  const side = dnd.locator("gh-bookmarks");
+  await side.waitFor();
+  const panelOpen = () =>
+    dnd.waitForFunction(
+      () =>
+        getComputedStyle(
+          document
+            .querySelector("gh-bookmarks")
+            .shadowRoot.querySelector(".panel"),
+        ).transform === "matrix(1, 0, 0, 1, 0, 0)",
+    );
+  const row = (name) =>
+    side.locator(`.bookmark-row:has(a[href$="/acme/${name}"])`);
+  const folderIds = { Alpha: "f-a", Beta: "f-b" };
+  const folderBox = (name) =>
+    side.locator(`.folder[data-id="folder:${folderIds[name]}"]`);
+  const dropMark = async (name, expected) => {
+    for (let i = 0; i < 40; i++) {
+      const value = await row(name).getAttribute("data-drop");
+      if (value === expected) return value;
+      await dnd.waitForTimeout(50);
+    }
+    return row(name).getAttribute("data-drop");
+  };
+  const settled = async (expected) => {
+    for (let i = 0; i < 40; i++) {
+      const now = await order();
+      if (JSON.stringify(now) === JSON.stringify(expected)) return now;
+      await dnd.waitForTimeout(100);
+    }
+    return order();
+  };
+
+  // collapsed folders survive F5, a different repository, and other tabs
+  await seed([
+    repo("a1", "f-a"),
+    repo("a2", "f-a"),
+    repo("b1", "f-b"),
+    repo("z1"),
+  ]);
+  await dnd.reload();
+  await side.waitFor();
+  await panelOpen();
+  await folderBox("Alpha").locator(".folder-toggle").click();
+  assert.equal(
+    await folderBox("Alpha")
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "false",
+  );
+  assert.equal(await folderBox("Alpha").locator(".bookmark-row").count(), 0);
+  const savedFolders = await worker.evaluate(
+    async () => (await chrome.storage.local.get("folders")).folders,
+  );
+  assert.equal(savedFolders.find((f) => f.name === "Alpha").collapsed, true);
+  assert.equal(
+    savedFolders.find((f) => f.name === "Beta").collapsed,
+    undefined,
+  );
+  await dnd.reload();
+  await side.waitFor();
+  await panelOpen();
+  assert.equal(
+    await folderBox("Alpha")
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "false",
+    "collapsed folders stay collapsed after F5",
+  );
+  assert.equal(
+    await folderBox("Beta")
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "true",
+  );
+  await dnd.goto("https://github.com/acme/other");
+  await side.waitFor();
+  await panelOpen();
+  assert.equal(
+    await folderBox("Alpha")
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "false",
+    "collapsed folders stay collapsed on another repository",
+  );
+  const sibling = await context.newPage();
+  await sibling.route("https://github.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: repoHtml }),
+  );
+  await sibling.goto("https://github.com/acme/tool");
+  await sibling.locator("gh-bookmarks").waitFor();
+  assert.equal(
+    await sibling
+      .locator("gh-bookmarks")
+      .locator('.folder[data-id="folder:f-a"]')
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "false",
+    "a second tab sees the same state",
+  );
+  await folderBox("Alpha").locator(".folder-toggle").click();
+  await sibling
+    .locator("gh-bookmarks")
+    .locator('.folder[data-id="folder:f-a"]')
+    .locator(".bookmark-row")
+    .first()
+    .waitFor();
+  assert.equal(
+    (
+      await worker.evaluate(
+        async () => (await chrome.storage.local.get("folders")).folders,
+      )
+    ).find((f) => f.name === "Alpha").collapsed,
+    undefined,
+    "expanding clears the flag",
+  );
+  await sibling.close();
+  await dnd.goto("https://github.com/acme/tool");
+  await side.waitFor();
+  await panelOpen();
+
+  // up/down stay inside the folder and say when they cannot move
+  await seed([
+    repo("a1", "f-a"),
+    repo("b1", "f-b"),
+    repo("a2", "f-a"),
+    repo("z1"),
+  ]);
+  await row("a1").waitFor();
+  await row("a1").hover();
+  assert.equal(
+    await row("a1")
+      .getByRole("button", { name: "Move a1 up" })
+      .getAttribute("aria-disabled"),
+    "true",
+  );
+  assert.equal(
+    await row("a1")
+      .getByRole("button", { name: "Move a1 down" })
+      .getAttribute("aria-disabled"),
+    "false",
+  );
+  await row("a1").getByRole("button", { name: "Move a1 down" }).click();
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["b1:b", "a2:a", "a1:a", "z1:-"],
+      })
+    ).items,
+    ["b1:b", "a2:a", "a1:a", "z1:-"],
+    "down swaps with the next bookmark of the same folder, not with a neighbour in storage",
+  );
+  await row("a1").hover();
+  assert.equal(
+    await row("a1")
+      .getByRole("button", { name: "Move a1 down" })
+      .getAttribute("aria-disabled"),
+    "true",
+  );
+  await row("z1").hover();
+  for (const direction of ["up", "down"])
+    assert.equal(
+      await row("z1")
+        .getByRole("button", { name: `Move z1 ${direction}` })
+        .getAttribute("aria-disabled"),
+      "true",
+      "a lone bookmark cannot move in either direction",
+    );
+
+  // drag a bookmark before another one: the target shows where it lands
+  await seed([
+    repo("a1", "f-a"),
+    repo("a2", "f-a"),
+    repo("b1", "f-b"),
+    repo("z1"),
+  ]);
+  await row("a2").waitFor();
+  const a2Box = await row("a2").boundingBox();
+  await row("a1").locator(".grip").hover();
+  await dnd.mouse.down();
+  const dragTo = async (x, y) => {
+    await dnd.mouse.move(x, y, { steps: 6 });
+    await dnd.mouse.move(x + 1, y + 1, { steps: 2 });
+  };
+  await dragTo(a2Box.x + a2Box.width / 2, a2Box.y + a2Box.height - 4);
+  assert.equal(
+    await dropMark("a2", "after"),
+    "after",
+    "lower half marks after",
+  );
+  assert.equal(
+    await row("a1")
+      .locator(".row-actions")
+      .evaluate((node) => getComputedStyle(node).visibility),
+    "hidden",
+    "the hover menu does not cover the row being dragged",
+  );
+  await dragTo(a2Box.x + a2Box.width / 2, a2Box.y + 4);
+  assert.equal(
+    await dropMark("a2", "before"),
+    "before",
+    "upper half marks before",
+  );
+  await dnd.mouse.up();
+  assert.equal(await dropMark("a2", null), null, "marker is cleared on drop");
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a1:a", "a2:a", "b1:b", "z1:-"],
+      })
+    ).items,
+    ["a1:a", "a2:a", "b1:b", "z1:-"],
+    "dropping a1 before a2 keeps the order",
+  );
+  await row("a2")
+    .locator(".grip")
+    .dragTo(row("a1"), { targetPosition: { x: 60, y: 3 } });
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a2:a", "a1:a", "b1:b", "z1:-"],
+      })
+    ).items,
+    ["a2:a", "a1:a", "b1:b", "z1:-"],
+    "dropping on the upper half puts it before",
+  );
+
+  // across folders, onto a folder header, and out of any folder
+  await row("z1")
+    .locator(".grip")
+    .dragTo(folderBox("Beta").locator(".folder-header"), {
+      targetPosition: { x: 80, y: 6 },
+    });
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a2:a", "a1:a", "z1:b", "b1:b"],
+      })
+    ).items,
+    ["a2:a", "a1:a", "z1:b", "b1:b"],
+    "dropping on a folder header puts it first inside",
+  );
+  const gripBox = await row("a1").locator(".grip").boundingBox();
+  assert.equal(
+    await side.locator(".drop-end").isVisible(),
+    false,
+    "the take-out zone is hidden until something is dragged",
+  );
+  await row("a1").locator(".grip").hover();
+  await dnd.mouse.down();
+  await dnd.mouse.move(gripBox.x + 4, gripBox.y + 14, { steps: 4 });
+  await side.locator(".drop-end").waitFor({ state: "visible" });
+  const endBox = await side.locator(".drop-end").boundingBox();
+  await dragTo(endBox.x + endBox.width / 2, endBox.y + endBox.height / 2);
+  assert.equal(
+    await side.locator(".drop-end").getAttribute("data-drop"),
+    "end",
+    "the take-out zone is highlighted while hovered",
+  );
+  await dnd.mouse.up();
+  assert.equal(await side.locator(".drop-end").isVisible(), false);
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a2:a", "z1:b", "b1:b", "a1:-"],
+      })
+    ).items,
+    ["a2:a", "z1:b", "b1:b", "a1:-"],
+    "dropping on the bottom zone takes it out of its folder",
+  );
+  await row("a1")
+    .locator(".grip")
+    .dragTo(row("b1"), { targetPosition: { x: 60, y: 40 } });
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a2:a", "z1:b", "b1:b", "a1:b"],
+      })
+    ).items,
+    ["a2:a", "z1:b", "b1:b", "a1:b"],
+    "dropping below a bookmark in another folder moves it there, after it",
+  );
+
+  // folders: drag before/after and the buttons
+  await folderBox("Beta")
+    .locator(".folder-header > .grip")
+    .dragTo(folderBox("Alpha").locator(".folder-header"), {
+      targetPosition: { x: 80, y: 3 },
+    });
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Beta", "Alpha"],
+        items: (await order()).items,
+      })
+    ).folders,
+    ["Beta", "Alpha"],
+  );
+  assert.equal(
+    await folderBox("Beta")
+      .locator(".folder-toggle")
+      .getAttribute("aria-expanded"),
+    "true",
+  );
+  await folderBox("Beta").locator(".folder-header").hover();
+  assert.equal(
+    await side
+      .getByRole("button", { name: "Move folder Beta up" })
+      .getAttribute("aria-disabled"),
+    "true",
+  );
+  await side.getByRole("button", { name: "Move folder Beta down" }).click();
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: (await order()).items,
+      })
+    ).folders,
+    ["Alpha", "Beta"],
+  );
+  await dnd.close();
+  await seed([]);
+
   console.log(
     "Browser checks passed: button, sidebar, persistence, themes, org pages, Enterprise fixture.",
   );

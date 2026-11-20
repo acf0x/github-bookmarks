@@ -212,7 +212,7 @@ export function applyBackup(
   newId: () => string = () => crypto.randomUUID(),
 ): Collection {
   const reusable = new Map(
-    current.folders.map((folder) => [folder.name, folder.id]),
+    current.folders.map((folder) => [folder.name, folder]),
   );
   const folders = mode === "merge" ? [...current.folders] : [];
   const byName = new Map(folders.map((folder) => [folder.name, folder.id]));
@@ -230,12 +230,14 @@ export function applyBackup(
         });
       return known;
     }
-    const id = reusable.get(name) ?? newId();
+    const previous = reusable.get(name);
+    const id = previous?.id ?? newId();
     folders.push({
       id,
       name,
       ...(look?.icon ? { icon: look.icon } : {}),
       ...(look?.color ? { color: look.color } : {}),
+      ...(previous?.collapsed ? { collapsed: true } : {}),
     });
     byName.set(name, id);
     return id;

@@ -19,6 +19,7 @@ export interface Folder {
   name: string;
   icon?: string;
   color?: string;
+  collapsed?: boolean;
 }
 
 export interface Settings {
@@ -182,26 +183,59 @@ export function filterBookmarks(
     : bookmarks;
 }
 
-export function moveItem<T extends { id: string }>(
-  items: T[],
-  id: string,
-  targetId: string,
-): T[] {
-  const from = items.findIndex((item) => item.id === id);
-  const to = items.findIndex((item) => item.id === targetId);
-  if (from < 0 || to < 0 || from === to) return items;
+function insertAt<T>(items: T[], index: number, item: T): T[] {
   const result = [...items];
-  const [item] = result.splice(from, 1);
-  if (item) result.splice(to, 0, item);
+  result.splice(index, 0, item);
   return result;
 }
 
-export function moveBookmark(
+export function placeFolder(
+  folders: Folder[],
+  id: string,
+  beforeId: string | null,
+): Folder[] {
+  const moving = folders.find((folder) => folder.id === id);
+  if (!moving || beforeId === id) return folders;
+  const rest = folders.filter((folder) => folder.id !== id);
+  const index =
+    beforeId === null
+      ? rest.length
+      : rest.findIndex((folder) => folder.id === beforeId);
+  if (index < 0) return folders;
+  const result = insertAt(rest, index, moving);
+  return result.every((folder, i) => folder === folders[i]) ? folders : result;
+}
+
+export function placeBookmark(
   bookmarks: Bookmark[],
   id: string,
-  targetId: string,
+  folderId: string | null,
+  beforeId: string | null,
 ): Bookmark[] {
-  return moveItem(bookmarks, id, targetId);
+  const moving = bookmarks.find((item) => item.id === id);
+  if (!moving || beforeId === id) return bookmarks;
+  const rest = bookmarks.filter((item) => item.id !== id);
+  const moved: Bookmark = { ...moving };
+  delete moved.folderId;
+  if (folderId) moved.folderId = folderId;
+  let index: number;
+  if (beforeId === null) {
+    let last = -1;
+    rest.forEach((item, i) => {
+      if ((item.folderId ?? null) === folderId) last = i;
+    });
+    index = last < 0 ? rest.length : last + 1;
+  } else {
+    index = rest.findIndex((item) => item.id === beforeId);
+    if (index < 0) return bookmarks;
+  }
+  const result = insertAt(rest, index, moved);
+  const same = result.every(
+    (item, i) =>
+      item.id === bookmarks[i]?.id &&
+      (item.folderId ?? null) === (bookmarks[i]?.folderId ?? null),
+  );
+  return same ? bookmarks : result;
 }
 
 export function validateSettings(value: unknown): Settings {
@@ -292,6 +326,7 @@ export function validateFolders(value: unknown): Folder[] {
       name: entry.name.trim().slice(0, 100),
       ...(icon ? { icon } : {}),
       ...(color ? { color } : {}),
+      ...(entry.collapsed === true ? { collapsed: true } : {}),
     });
   }
   return result;
