@@ -11,6 +11,7 @@ export type Message =
   | { type: "remove-folder"; id: string }
   | { type: "move-folder"; id: string; folderId: string | null }
   | { type: "reorder-folder"; id: string; targetId: string }
+  | { type: "rename-folder"; id: string; name: string }
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "import"; json: string; mode: ImportMode }
   | { type: "open-options" }
@@ -61,6 +62,14 @@ export function validateMessage(value: unknown): Message | null {
         (data.folderId === null ||
           (typeof data.folderId === "string" && data.folderId.length < 2048))
         ? { type: "move-folder", id: data.id, folderId: data.folderId }
+        : null;
+    case "rename-folder":
+      return typeof data.id === "string" &&
+        data.id.length < 2048 &&
+        typeof data.name === "string" &&
+        !!data.name.trim() &&
+        data.name.length <= 100
+        ? { type: "rename-folder", id: data.id, name: data.name }
         : null;
     case "reorder-folder":
       return typeof data.id === "string" &&

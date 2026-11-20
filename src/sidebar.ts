@@ -683,7 +683,13 @@ export class Sidebar {
       "click",
       () => void send({ type: "remove-folder", id: folder.id }),
     );
-    actions.append(up, down, remove);
+    const rename = button(
+      this.tr("renameFolder", { name: folder.name }),
+      "edit",
+    );
+    rename.dataset.action = "rename";
+    rename.addEventListener("click", () => void this.renameFolder(folder));
+    actions.append(rename, up, down, remove);
     header.append(grip, toggle, actions);
     const children = document.createElement("ul");
     children.className = "folder-items";
@@ -858,6 +864,20 @@ export class Sidebar {
       item.label ?? `${item.owner} / ${item.name}`,
     );
     if (label !== null) await send({ type: "rename", id: item.id, label });
+  }
+
+  private async renameFolder(folder: Folder): Promise<void> {
+    const name = prompt(this.tr("promptRenameFolder"), folder.name);
+    if (name === null || !name.trim() || name.trim() === folder.name) return;
+    try {
+      await send({
+        type: "rename-folder",
+        id: folder.id,
+        name: name.trim().slice(0, 100),
+      });
+    } catch (error) {
+      alert(errorText(this.lang, error));
+    }
   }
 
   private async createFolder(): Promise<void> {

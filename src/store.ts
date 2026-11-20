@@ -11,6 +11,7 @@ import {
   type Settings,
   type State,
 } from "./domain";
+import { LocalizedError } from "./i18n";
 import { applyBackup, parseBackup, type ImportMode } from "./transfer";
 
 export async function readState(): Promise<State> {
@@ -138,6 +139,28 @@ export async function importBackup(
       folders: next.folders,
     });
     return { bookmarks: next.bookmarks.length, folders: next.folders.length };
+  });
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  await serialize(async () => {
+    const clean = name.trim().slice(0, 100);
+    if (!clean) return;
+    const { folders } = await readState();
+    if (!folders.some((folder) => folder.id === id)) return;
+    if (
+      folders.some(
+        (folder) =>
+          folder.id !== id &&
+          folder.name.toLocaleLowerCase() === clean.toLocaleLowerCase(),
+      )
+    )
+      throw new LocalizedError("errFolderExists");
+    await chrome.storage.local.set({
+      folders: folders.map((folder) =>
+        folder.id === id ? { ...folder, name: clean } : folder,
+      ),
+    });
   });
 }
 

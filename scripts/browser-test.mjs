@@ -386,6 +386,15 @@ try {
   );
   assert.deepEqual(await folderNames(), ["Infra", "Second"]);
 
+  page.once("dialog", (dialog) => dialog.accept("Archive"));
+  await bar
+    .locator(".folder", { hasText: "Second" })
+    .locator(".folder-header")
+    .hover();
+  await bar.getByRole("button", { name: "Rename folder Second" }).click();
+  await bar.locator(".folder-name", { hasText: "Archive" }).waitFor();
+  assert.deepEqual(await folderNames(), ["Infra", "Archive"]);
+
   const arrow = () => bar.locator(".side-toggle path").getAttribute("d");
   const leftArrow = "M13 8H3m4-4L3 8l4 4";
   const rightArrow = "M3 8h10m-4-4 4 4-4 4";

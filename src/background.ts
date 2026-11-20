@@ -9,6 +9,7 @@ import {
   renameBookmark,
   addFolder,
   removeFolder,
+  renameFolder,
   moveToFolder,
   removeBookmark,
   reorderBookmark,
@@ -89,6 +90,10 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           break;
         case "move-folder":
           await moveToFolder(message.id, message.folderId);
+          respond({ ok: true });
+          break;
+        case "rename-folder":
+          await renameFolder(message.id, message.name);
           respond({ ok: true });
           break;
         case "reorder-folder":

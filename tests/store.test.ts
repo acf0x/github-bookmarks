@@ -7,6 +7,7 @@ import {
   readState,
   removeFolder,
   renameBookmark,
+  renameFolder,
   removeBookmark,
   reorderBookmark,
   reorderFolder,
@@ -167,4 +168,25 @@ it("persists the interface language and defaults to auto", async () => {
   expect((await readState()).settings.language).toBe("es");
   await updateSettings({ language: "xx" as never });
   expect((await readState()).settings.language).toBe("auto");
+});
+
+it("renames folders, trims, ignores unknown ids and rejects duplicates", async () => {
+  await addFolder("Infra");
+  await addFolder("Apps");
+  const [infra, apps] = (await readState()).folders;
+  await renameFolder(infra!.id, "  Platform  ");
+  expect((await readState()).folders.map((item) => item.name)).toEqual([
+    "Platform",
+    "Apps",
+  ]);
+  await expect(renameFolder(apps!.id, "platform")).rejects.toThrow(
+    /already exists/,
+  );
+  await renameFolder(apps!.id, "APPS");
+  expect((await readState()).folders[1]?.name).toBe("APPS");
+  const before = writes.length;
+  await renameFolder("missing", "x");
+  await renameFolder(infra!.id, "   ");
+  expect(writes).toHaveLength(before);
+  expect((await readState()).folders[0]?.id).toBe(infra!.id);
 });

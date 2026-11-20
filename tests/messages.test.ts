@@ -78,3 +78,15 @@ it("validates folder reorder and language messages", () => {
     validateMessage({ type: "settings", patch: { language: "fr" } }),
   ).toBeNull();
 });
+
+it("validates folder rename messages", () => {
+  expect(
+    validateMessage({ type: "rename-folder", id: "a", name: "Infra" }),
+  ).toEqual({ type: "rename-folder", id: "a", name: "Infra" });
+  expect(
+    validateMessage({ type: "rename-folder", id: "a", name: "  " }),
+  ).toBeNull();
+  expect(
+    validateMessage({ type: "rename-folder", id: "a", name: "x".repeat(101) }),
+  ).toBeNull();
+});
