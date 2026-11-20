@@ -46,7 +46,7 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 - Drag the edge handle up or down to reposition it. Drag it across the middle of the screen to dock the sidebar on the other side.
 - Use the pencil on a saved row to give it a custom name; an empty name restores the default.
 - Use the folder-with-plus icon in the **Saved repositories** header to create folders. Assign a repository with the row's folder selector or by dragging it onto a folder, and expand or collapse folders with their arrow. Drag a folder by its grip, or use its up/down buttons, to reorder folders, and use its pencil to rename it.
-- Each folder has a palette button in its hover menu to choose an icon (100 bundled icons from Lucide, searchable, in seven groups) and a color (nine presets or any hex value). Icons are bundled, so nothing is downloaded and no extra permission is needed.
+- Each folder has a palette button in its hover menu to choose an icon (161 bundled icons, searchable, in ten groups, including technology logos such as Azure, AWS, Terraform, Docker, Python and TypeScript) and a color (nine presets or any hex value). Icons are bundled, so nothing is downloaded and no extra permission is needed.
 - Rename, move, and delete controls appear as a floating menu over a row or folder when you hover it or focus it with the keyboard, so names are shown in full otherwise.
 - The interface is available in English and Spanish. Pick **Automatic** (follows the browser), **English**, or **Español** under **Settings & data** in the sidebar or on the options page.
 - The sun button in the footer switches between light and dark. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
@@ -57,7 +57,7 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 
 ### Edit the list as JSON
 
-The JSON editor and the exported file share one format. Only `url` is required per bookmark; folders are referenced by name and are created on import when missing. A folder can be a plain name or an object with optional `icon` (a Lucide name such as `cloud`, `git-branch`, `shield-check`) and `color` (`#rrggbb`); an unknown icon or malformed color rejects the import. A plain array of URLs also works. Invalid entries are reported with their position and nothing is imported.
+The JSON editor and the exported file share one format. Only `url` is required per bookmark; folders are referenced by name and are created on import when missing. A folder can be a plain name or an object with optional `icon` (a name such as `cloud`, `git-branch`, `shield-check`, or a technology logo such as `brand-azure`, `brand-aws`, `brand-terraform`) and `color` (`#rrggbb`); an unknown icon or malformed color rejects the import. A plain array of URLs also works. Invalid entries are reported with their position and nothing is imported.
 
 ```json
 {
