@@ -1341,6 +1341,156 @@ try {
     "the top edge of the list is the first folder's header, so dropping there files it inside that folder",
   );
 
+  // the name is a link: dragging it must not carry link data, which browsers
+  // such as Comet read as "open in split view"; and the hover menu must stay
+  // small enough to leave the name clickable in a narrow panel
+  await seed([repo("one"), repo("two")]);
+  await row("one").waitFor();
+  assert.equal(
+    await grabName("one").evaluate((node) => node.closest("a").draggable),
+    false,
+    "the repository link is not draggable on its own",
+  );
+  const sampleTypes = () =>
+    dnd.evaluate(() => {
+      const root = document.querySelector("gh-bookmarks").shadowRoot;
+      window.__drag = { start: null, over: [] };
+      root.addEventListener(
+        "dragstart",
+        (event) => {
+          window.__drag.start = {
+            target: event.target.tagName,
+            types: Array.from(event.dataTransfer.types),
+          };
+        },
+        true,
+      );
+      root.addEventListener(
+        "dragover",
+        (event) => {
+          if (window.__drag.over.length < 4)
+            window.__drag.over.push(Array.from(event.dataTransfer.types));
+        },
+        true,
+      );
+    });
+  await sampleTypes();
+  for (const part of [".repo-link strong", ".repo-link small"]) {
+    await dnd.evaluate(() => {
+      window.__drag.start = null;
+      window.__drag.over = [];
+    });
+    const from = await row("one").locator(part).boundingBox();
+    const to = await row("two").boundingBox();
+    await dnd.mouse.move(from.x + 4, from.y + 3);
+    await dnd.mouse.down();
+    await dnd.mouse.move(from.x + 10, from.y + 9, { steps: 3 });
+    await dnd.mouse.move(to.x + 100, to.y + to.height - 5, { steps: 8 });
+    await dnd.mouse.move(to.x + 101, to.y + to.height - 4, { steps: 2 });
+    await dnd.waitForTimeout(120);
+    const seen = await dnd.evaluate(() => window.__drag);
+    await dnd.mouse.up();
+    assert.equal(seen.start.target, "LI", `${part}: the row starts the drag`);
+    for (const types of [seen.start.types, ...seen.over])
+      for (const link of ["text/uri-list", "text/html", "text/x-moz-url"])
+        assert.equal(
+          types.includes(link),
+          false,
+          `${part}: a drag from the name must not carry ${link}, got ${types}`,
+        );
+    assert.ok(
+      seen.over.some((types) =>
+        types.includes("application/x-github-bookmarks"),
+      ),
+      `${part}: the drag still carries its own data`,
+    );
+    await seed([repo("one"), repo("two")]);
+    await dnd.reload();
+    await side.waitFor();
+    await panelOpen();
+    await sampleTypes();
+  }
+  const navigated = dnd
+    .waitForURL("**/acme/two", { timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  await grabName("two").click();
+  assert.equal(
+    await navigated,
+    true,
+    "clicking the name still opens the repository",
+  );
+  await dnd.goto("https://github.com/acme/tool");
+  await side.waitFor();
+
+  for (const width of [260, 420]) {
+    await worker.evaluate(async (panelWidth) => {
+      const { settings } = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({
+        settings: { ...settings, width: panelWidth },
+      });
+    }, width);
+    await seed([repo("iac-live-uk-corpo-azure", "f-a"), repo("short")]);
+    await worker.evaluate(async (panelWidth) => {
+      const { settings } = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({
+        settings: { ...settings, width: panelWidth },
+      });
+    }, width);
+    await dnd.reload();
+    await side.waitFor();
+    await panelOpen();
+    const target = row("iac-live-uk-corpo-azure");
+    await target.hover();
+    const metrics = await target.evaluate((node) => {
+      const menu = node.querySelector(".row-actions").getBoundingClientRect();
+      const link = node.querySelector(".repo-link").getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      const select = node.querySelector("select").getBoundingClientRect();
+      const button = node
+        .querySelector(".row-actions button")
+        .getBoundingClientRect();
+      return {
+        menuWidth: menu.width,
+        menuHeight: menu.height,
+        rowHeight: box.height,
+        free: menu.left - link.left,
+        selectAbove: select.bottom <= button.top + 1,
+        clickable: !!document
+          .querySelector("gh-bookmarks")
+          .shadowRoot.elementFromPoint(
+            link.left + 20,
+            link.top + link.height / 2,
+          )
+          ?.closest(".repo-link"),
+      };
+    });
+    assert.ok(
+      metrics.menuWidth <= 120,
+      `${width}px panel: menu is ${metrics.menuWidth}px wide`,
+    );
+    assert.ok(
+      metrics.menuHeight <= metrics.rowHeight,
+      `${width}px panel: the two-row menu fits in the row`,
+    );
+    assert.ok(
+      metrics.selectAbove,
+      "the folder selector is on its own row above the buttons",
+    );
+    assert.ok(
+      metrics.free >= 80,
+      `${width}px panel: ${metrics.free}px of the name stay free`,
+    );
+    assert.ok(
+      metrics.clickable,
+      "the start of the name is not covered by the menu",
+    );
+  }
+  await worker.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get("settings");
+    await chrome.storage.local.set({ settings: { ...settings, width: 360 } });
+  });
+
   await dnd.close();
   await seed([]);
 

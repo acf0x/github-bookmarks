@@ -787,6 +787,7 @@ export class Sidebar {
     grip.append(icon("grip"));
     const link = document.createElement("a");
     link.href = item.url;
+    link.draggable = false;
     link.className = "repo-link";
     link.dataset.action = "link";
     const name = document.createElement("strong");
@@ -796,7 +797,7 @@ export class Sidebar {
     host.textContent = new URL(item.origin).hostname;
     link.append(name, host);
     const actions = document.createElement("div");
-    actions.className = "row-actions";
+    actions.className = "row-actions row-actions-stack";
     const display = item.label || item.name;
     const position = shown.indexOf(item.id);
     const up = button(this.tr("moveUp", { name: item.name }), "up");
@@ -867,8 +868,11 @@ export class Sidebar {
       source = group;
     }
     if (!drag || !source) return;
-    event.dataTransfer?.setData("text/plain", drag.id);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    if (event.dataTransfer) {
+      event.dataTransfer.clearData();
+      event.dataTransfer.setData("application/x-github-bookmarks", drag.id);
+      event.dataTransfer.effectAllowed = "move";
+    }
     source.classList.add("dragging");
     this.drag = drag;
     window.setTimeout(() => {
