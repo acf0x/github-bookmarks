@@ -314,11 +314,28 @@ try {
   page.once("dialog", (dialog) => dialog.accept("Infra"));
   await bar.getByRole("button", { name: "Create folder" }).click();
   await bar.locator(".folder-toggle", { hasText: "Infra" }).waitFor();
-  await bar.locator(".bookmark-row").first().hover();
-  await bar
-    .locator(".bookmark-row select")
-    .first()
-    .selectOption({ label: "Infra" });
+  assert.equal(
+    await bar.locator(".bookmark-row select").count(),
+    0,
+    "there is no folder selector in the row menu",
+  );
+  const infraHeader = bar.locator(".folder-header", { hasText: "Infra" });
+  const firstName = bar.locator(".bookmark-row .repo-link strong").first();
+  const nameBox = await firstName.boundingBox();
+  const headerBox = await infraHeader.boundingBox();
+  await page.mouse.move(nameBox.x + 6, nameBox.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(nameBox.x + 12, nameBox.y + 10, { steps: 3 });
+  await page.mouse.move(headerBox.x + 100, headerBox.y + headerBox.height / 2, {
+    steps: 10,
+  });
+  await page.mouse.move(
+    headerBox.x + 101,
+    headerBox.y + headerBox.height / 2 + 1,
+    { steps: 2 },
+  );
+  await page.waitForTimeout(120);
+  await page.mouse.up();
   await bar.locator(".folder-items .bookmark-row").first().waitFor();
   await bar.locator(".folder-toggle", { hasText: "Infra" }).click();
   assert.equal(await bar.locator(".folder-items .bookmark-row").count(), 0);
@@ -684,10 +701,10 @@ try {
   await bar.getByRole("button", { name: "Crear carpeta" }).waitFor();
   assert.match(
     await bar
-      .locator(".bookmark-row select")
+      .locator('.bookmark-row [data-action="rename"]')
       .first()
       .getAttribute("aria-label"),
-    /^Carpeta de /,
+    /^Renombrar /,
   );
   await bar.getByRole("button", { name: "Ajustes y datos" }).click();
   const optionsEs = await context.newPage();
@@ -1446,16 +1463,15 @@ try {
       const menu = node.querySelector(".row-actions").getBoundingClientRect();
       const link = node.querySelector(".repo-link").getBoundingClientRect();
       const box = node.getBoundingClientRect();
-      const select = node.querySelector("select").getBoundingClientRect();
-      const button = node
-        .querySelector(".row-actions button")
-        .getBoundingClientRect();
       return {
+        buttons: Array.from(node.querySelectorAll(".row-actions button")).map(
+          (button) => button.dataset.action,
+        ),
+        selects: node.querySelectorAll("select").length,
         menuWidth: menu.width,
         menuHeight: menu.height,
         rowHeight: box.height,
         free: menu.left - link.left,
-        selectAbove: select.bottom <= button.top + 1,
         clickable: !!document
           .querySelector("gh-bookmarks")
           .shadowRoot.elementFromPoint(
@@ -1470,13 +1486,15 @@ try {
       `${width}px panel: menu is ${metrics.menuWidth}px wide`,
     );
     assert.ok(
-      metrics.menuHeight <= metrics.rowHeight,
-      `${width}px panel: the two-row menu fits in the row`,
+      metrics.menuHeight <= 40 && metrics.menuHeight < metrics.rowHeight,
+      `${width}px panel: the menu is one short row, got ${metrics.menuHeight}px`,
     );
-    assert.ok(
-      metrics.selectAbove,
-      "the folder selector is on its own row above the buttons",
+    assert.deepEqual(
+      metrics.buttons,
+      ["rename", "up", "down", "remove"],
+      "the row menu has rename, up, down and remove, and nothing else",
     );
+    assert.equal(metrics.selects, 0, "no folder selector in the row menu");
     assert.ok(
       metrics.free >= 80,
       `${width}px panel: ${metrics.free}px of the name stay free`,

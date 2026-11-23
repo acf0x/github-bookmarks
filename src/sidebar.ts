@@ -797,8 +797,7 @@ export class Sidebar {
     host.textContent = new URL(item.origin).hostname;
     link.append(name, host);
     const actions = document.createElement("div");
-    actions.className = "row-actions row-actions-stack";
-    const display = item.label || item.name;
+    actions.className = "row-actions";
     const position = shown.indexOf(item.id);
     const up = button(this.tr("moveUp", { name: item.name }), "up");
     up.dataset.action = "up";
@@ -814,17 +813,7 @@ export class Sidebar {
     const rename = button(this.tr("rename", { name: item.name }), "edit");
     rename.dataset.action = "rename";
     rename.addEventListener("click", () => void this.rename(item));
-    const folder = document.createElement("select");
-    folder.setAttribute("aria-label", this.tr("folderFor", { name: display }));
-    folder.append(new Option(this.tr("noFolder"), ""));
-    for (const entry of this.folders)
-      folder.append(new Option(entry.name, entry.id));
-    folder.value = this.container(item) ?? "";
-    folder.addEventListener(
-      "change",
-      () => void this.placeBookmark(item.id, folder.value || null, null),
-    );
-    actions.append(folder, rename, up, down, remove);
+    actions.append(rename, up, down, remove);
     this.releaseMouseFocus(actions);
     row.append(grip, link, actions);
     return row;
@@ -1146,9 +1135,6 @@ export class Sidebar {
     actions.addEventListener("click", (event) => {
       if (event.detail > 0)
         (event.target as HTMLElement).closest("button")?.blur();
-    });
-    actions.addEventListener("change", (event) => {
-      if (event.target instanceof HTMLSelectElement) event.target.blur();
     });
   }
 

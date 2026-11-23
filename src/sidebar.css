@@ -694,31 +694,6 @@ a:focus-visible,
   color: var(--text);
   font-size: 12px;
 }
-.row-actions-stack {
-  display: grid;
-  grid-template-columns: repeat(4, 22px);
-  gap: 2px;
-}
-.row-actions-stack select {
-  grid-column: 1 / -1;
-  width: 100%;
-  max-width: none;
-  height: 20px;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-.row-actions-stack .icon-button {
-  height: 24px;
-}
-.row-actions select {
-  max-width: 84px;
-  height: 22px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 10px;
-}
 .settings-view {
   min-height: 0;
   flex: 1;
