@@ -1059,9 +1059,19 @@ try {
   );
   await dragTo(a2Box.x + a2Box.width / 2, a2Box.y + 4);
   assert.equal(
-    await dropMark("a2", "before"),
-    "before",
-    "upper half marks before",
+    await dropMark("a2", null),
+    null,
+    "no line where dropping would change nothing",
+  );
+  assert.equal(
+    await dnd.evaluate(
+      () =>
+        document
+          .querySelector("gh-bookmarks")
+          .shadowRoot.querySelectorAll("[data-drop]").length,
+    ),
+    0,
+    "no marker anywhere for a no-op position",
   );
   await dnd.mouse.up();
   assert.equal(await dropMark("a2", null), null, "marker is cleared on drop");
@@ -1075,9 +1085,16 @@ try {
     ["a1:a", "a2:a", "b1:b", "z1:-"],
     "dropping a1 before a2 keeps the order",
   );
-  await row("a2")
-    .locator(".grip")
-    .dragTo(row("a1"), { targetPosition: { x: 60, y: 3 } });
+  const a1Box = await row("a1").boundingBox();
+  await row("a2").locator(".grip").hover();
+  await dnd.mouse.down();
+  await dragTo(a1Box.x + a1Box.width / 2, a1Box.y + 4);
+  assert.equal(
+    await dropMark("a1", "before"),
+    "before",
+    "upper half of a row above the dragged one marks before",
+  );
+  await dnd.mouse.up();
   assert.deepEqual(
     (
       await settled({
@@ -1186,6 +1203,144 @@ try {
     ).folders,
     ["Alpha", "Beta"],
   );
+  // grabbing by the repository name (a link) works like grabbing the grip, and
+  // dropping in the gap or margin between rows lands on the nearest row
+  const loose = [
+    repo("a1", "f-a"),
+    repo("a2", "f-a"),
+    repo("a3", "f-a"),
+    repo("b1", "f-b"),
+    repo("x1"),
+    repo("x2"),
+    repo("x3"),
+  ];
+  const grabName = (name) => row(name).locator(".repo-link strong");
+  const dragFromName = async (name, point) => {
+    const box = await grabName(name).boundingBox();
+    await dnd.mouse.move(box.x + 6, box.y + 4);
+    await dnd.mouse.down();
+    await dnd.mouse.move(box.x + 12, box.y + 10, { steps: 3 });
+    await dnd.waitForTimeout(80);
+    const [x, y] = await point();
+    await dnd.mouse.move(x, y, { steps: 10 });
+    await dnd.mouse.move(x + 1, y, { steps: 2 });
+    await dnd.waitForTimeout(120);
+  };
+  const below = (name, gap) => async () => {
+    const box = await row(name).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height + gap];
+  };
+  await seed(loose);
+  await row("a1").waitFor();
+  await dragFromName("a1", below("a2", 1));
+  assert.equal(
+    await dropMark("a2", "after"),
+    "after",
+    "the gap under a row marks that row, not the whole folder",
+  );
+  await dnd.mouse.up();
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a2:a", "a1:a", "a3:a", "b1:b", "x1:-", "x2:-", "x3:-"],
+      })
+    ).items,
+    ["a2:a", "a1:a", "a3:a", "b1:b", "x1:-", "x2:-", "x3:-"],
+    "dropping in the gap below a2 puts a1 right after it",
+  );
+  await seed(loose);
+  await row("x1").waitFor();
+  await dragFromName("x3", below("x1", 2));
+  await dnd.mouse.up();
+  assert.deepEqual(
+    (
+      await settled({
+        folders: ["Alpha", "Beta"],
+        items: ["a1:a", "a2:a", "a3:a", "b1:b", "x1:-", "x3:-", "x2:-"],
+      })
+    ).items,
+    ["a1:a", "a2:a", "a3:a", "b1:b", "x1:-", "x3:-", "x2:-"],
+    "dropping in the gap below an unfiled row lands there, not in the bottom zone",
+  );
+
+  // a long list scrolls itself while dragging near its edge, and the last row
+  // can be reached
+  const long = Array.from({ length: 24 }, (_, index) =>
+    repo(`r${String(index + 1).padStart(2, "0")}`),
+  );
+  await seed(long);
+  await row("r01").waitFor();
+  const list = side.locator(".bookmark-list");
+  assert.equal(
+    await list.evaluate((node) => node.scrollHeight > node.clientHeight),
+    true,
+    "the long list scrolls",
+  );
+  const listBox = await list.boundingBox();
+  const start = await grabName("r01").boundingBox();
+  await dnd.mouse.move(start.x + 6, start.y + 4);
+  await dnd.mouse.down();
+  await dnd.mouse.move(start.x + 12, start.y + 10, { steps: 3 });
+  await dnd.mouse.move(listBox.x + 120, listBox.y + listBox.height - 10, {
+    steps: 8,
+  });
+  for (let i = 0; i < 40; i++) {
+    await dnd.mouse.move(
+      listBox.x + 120 + (i % 2),
+      listBox.y + listBox.height - 8,
+    );
+    await dnd.waitForTimeout(60);
+    const atEnd = await list.evaluate(
+      (node) => node.scrollTop + node.clientHeight >= node.scrollHeight - 2,
+    );
+    if (atEnd) break;
+  }
+  assert.ok(
+    (await list.evaluate((node) => node.scrollTop)) > 200,
+    "dragging near the bottom edge scrolls the list",
+  );
+  await dnd.mouse.up();
+  const ordered = await worker.evaluate(async () =>
+    (await chrome.storage.local.get("bookmarks")).bookmarks.map((b) => b.name),
+  );
+  assert.equal(
+    ordered[ordered.length - 1],
+    "r01",
+    `dropping at the bottom edge of a scrolled list puts it last, got ${ordered.slice(-3)}`,
+  );
+  assert.equal(ordered.length, 24);
+  await list.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  const lastBox = await grabName("r01").boundingBox();
+  await dnd.mouse.move(lastBox.x + 6, lastBox.y + 4);
+  await dnd.mouse.down();
+  await dnd.mouse.move(lastBox.x + 12, lastBox.y + 10, { steps: 3 });
+  await dnd.mouse.move(listBox.x + 120, listBox.y + 10, { steps: 8 });
+  for (let i = 0; i < 60; i++) {
+    await dnd.mouse.move(listBox.x + 120 + (i % 2), listBox.y + 8);
+    await dnd.waitForTimeout(60);
+    if ((await list.evaluate((node) => node.scrollTop)) === 0) break;
+  }
+  assert.equal(
+    await list.evaluate((node) => node.scrollTop),
+    0,
+    "dragging near the top edge scrolls back up",
+  );
+  await dnd.mouse.up();
+  const top = await worker.evaluate(async () => {
+    const { bookmarks } = await chrome.storage.local.get("bookmarks");
+    const found = bookmarks.find((b) => b.name === "r01");
+    return { folderId: found?.folderId, total: bookmarks.length };
+  });
+  assert.equal(top.total, 24);
+  assert.equal(
+    top.folderId,
+    "f-a",
+    "the top edge of the list is the first folder's header, so dropping there files it inside that folder",
+  );
+
   await dnd.close();
   await seed([]);
 

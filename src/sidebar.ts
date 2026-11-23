@@ -1,5 +1,7 @@
 import {
   filterBookmarks,
+  placeBookmark,
+  placeFolder,
   type Bookmark,
   type Folder,
   type Repository,
@@ -54,6 +56,8 @@ export class Sidebar {
   private folders: Folder[] = [];
   private drag: { kind: "bookmark" | "folder"; id: string } | null = null;
   private dropMark: { element: HTMLElement; where: string } | null = null;
+  private pointerY = 0;
+  private scrollTimer = 0;
   private current: Repository | null = null;
   private themeObserver: MutationObserver;
   private colorScheme = matchMedia("(prefers-color-scheme: dark)");
@@ -198,9 +202,16 @@ export class Sidebar {
     this.list = document.createElement("ul");
     this.list.className = "bookmark-list";
     this.list.addEventListener("dragstart", (event) => this.onDragStart(event));
+    this.list.addEventListener("dragenter", (event) => this.onDragOver(event));
     this.list.addEventListener("dragover", (event) => this.onDragOver(event));
     this.list.addEventListener("dragleave", (event) => {
-      if (!this.list.contains(event.relatedTarget as Node | null))
+      const box = this.list.getBoundingClientRect();
+      if (
+        event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom
+      )
         this.clearDropMark();
     });
     this.list.addEventListener("drop", (event) => this.onDrop(event));
@@ -865,7 +876,7 @@ export class Sidebar {
     }, 0);
   }
 
-  private dropFor(event: DragEvent): {
+  private dropAt(y: number): {
     kind: "bookmark" | "folder";
     folderId: string | null;
     beforeId: string | null;
@@ -873,8 +884,7 @@ export class Sidebar {
     where: "before" | "after" | "into" | "end" | "none";
   } | null {
     const drag = this.drag;
-    const target = event.target;
-    if (!drag || !(target instanceof HTMLElement)) return null;
+    if (!drag) return null;
     const none = {
       kind: drag.kind,
       folderId: null,
@@ -882,98 +892,135 @@ export class Sidebar {
       mark: null,
       where: "none",
     } as const;
-    const group = target.closest<HTMLElement>(".folder");
-    const groupId = group?.dataset.id?.startsWith("folder:")
-      ? group.dataset.id.slice(7)
-      : null;
 
     if (drag.kind === "folder") {
-      const others = this.folders.filter((folder) => folder.id !== drag.id);
-      if (group && groupId) {
-        if (groupId === drag.id) return none;
-        const header = group.querySelector<HTMLElement>(".folder-header");
-        const box = header?.getBoundingClientRect();
-        const before =
-          !!box &&
-          !!target.closest(".folder-header") &&
-          event.clientY < box.top + box.height / 2;
-        const next = others[others.findIndex((f) => f.id === groupId) + 1];
-        return {
-          kind: "folder",
-          folderId: null,
-          beforeId: before ? groupId : (next?.id ?? null),
-          mark: group,
-          where: before ? "before" : "after",
-        };
+      const groups = Array.from(
+        this.list.querySelectorAll<HTMLElement>(".folder"),
+      ).filter((group) => group.dataset.id !== `folder:${drag.id}`);
+      let before: HTMLElement | null = null;
+      for (const group of groups) {
+        const header = group
+          .querySelector<HTMLElement>(".folder-header")
+          ?.getBoundingClientRect();
+        if (header && y < header.top + header.height / 2) {
+          before = group;
+          break;
+        }
       }
-      const groups = this.list.querySelectorAll<HTMLElement>(".folder");
+      const beforeId = before?.dataset.id?.slice(7) ?? null;
+      if (placeFolder(this.folders, drag.id, beforeId) === this.folders)
+        return none;
+      const mark = before ?? groups[groups.length - 1] ?? null;
       return {
         kind: "folder",
         folderId: null,
-        beforeId: null,
-        mark: groups[groups.length - 1] ?? null,
-        where: groups.length ? "after" : "none",
-      };
-    }
-
-    const row = target.closest<HTMLElement>(".bookmark-row");
-    const over = row?.dataset.id
-      ? this.bookmarks.find((item) => item.id === row.dataset.id)
-      : undefined;
-    if (row && over) {
-      if (over.id === drag.id) return none;
-      const container = this.container(over);
-      const box = row.getBoundingClientRect();
-      const before = event.clientY < box.top + box.height / 2;
-      const others = this.siblings(container).filter(
-        (item) => item.id !== drag.id,
-      );
-      const next = others[others.findIndex((item) => item.id === over.id) + 1];
-      return {
-        kind: "bookmark",
-        folderId: container,
-        beforeId: before ? over.id : (next?.id ?? null),
-        mark: row,
+        beforeId,
+        mark,
         where: before ? "before" : "after",
       };
     }
-    if (group && groupId) {
-      const first = this.siblings(groupId).find((item) => item.id !== drag.id);
-      return {
-        kind: "bookmark",
-        folderId: groupId,
-        beforeId: target.closest(".folder-header") ? (first?.id ?? null) : null,
-        mark: group,
-        where: "into",
-      };
+
+    const slots = Array.from(
+      this.list.querySelectorAll<HTMLElement>(
+        ".bookmark-row, .folder-header, .drop-end",
+      ),
+    )
+      .map((element) => ({ element, box: element.getBoundingClientRect() }))
+      .filter((slot) => slot.box.height > 0);
+    let best: (typeof slots)[number] | undefined;
+    let bestDistance = Infinity;
+    for (const slot of slots) {
+      const distance =
+        y < slot.box.top
+          ? slot.box.top - y
+          : y > slot.box.bottom
+            ? y - slot.box.bottom
+            : 0;
+      if (distance < bestDistance) {
+        best = slot;
+        bestDistance = distance;
+      }
     }
-    return {
-      kind: "bookmark",
-      folderId: null,
-      beforeId: null,
-      mark: this.list.querySelector<HTMLElement>(".drop-end"),
-      where: "end",
-    };
+    if (!best) return none;
+
+    const finish = (
+      folderId: string | null,
+      beforeId: string | null,
+      mark: HTMLElement,
+      where: "before" | "after" | "into" | "end",
+    ) =>
+      placeBookmark(this.bookmarks, drag.id, folderId, beforeId) ===
+      this.bookmarks
+        ? none
+        : { kind: "bookmark" as const, folderId, beforeId, mark, where };
+
+    const { element, box } = best;
+    if (element.classList.contains("drop-end"))
+      return finish(null, null, element, "end");
+
+    if (element.classList.contains("folder-header")) {
+      const group = element.closest<HTMLElement>(".folder");
+      const folderId = group?.dataset.id?.slice(7) ?? null;
+      if (!group || !folderId) return none;
+      const first = this.siblings(folderId).find((item) => item.id !== drag.id);
+      return finish(folderId, first?.id ?? null, group, "into");
+    }
+
+    const over = this.bookmarks.find((item) => item.id === element.dataset.id);
+    if (!over) return none;
+    const container = this.container(over);
+    const before = y < box.top + box.height / 2;
+    const others = this.siblings(container).filter(
+      (item) => item.id !== drag.id,
+    );
+    const next = others[others.findIndex((item) => item.id === over.id) + 1];
+    return finish(
+      container,
+      before ? over.id : (next?.id ?? null),
+      element,
+      before ? "before" : "after",
+    );
   }
 
-  private onDragOver(event: DragEvent): void {
-    const drop = this.dropFor(event);
-    if (!drop) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    const mark = drop.where === "none" ? null : drop.mark;
-    if (this.dropMark?.element === mark && this.dropMark?.where === drop.where)
+  private showDrop(drop: ReturnType<Sidebar["dropAt"]>): void {
+    const mark = drop && drop.where !== "none" ? drop.mark : null;
+    if (this.dropMark?.element === mark && this.dropMark?.where === drop?.where)
       return;
     this.clearDropMark();
-    if (mark) {
+    if (mark && drop) {
       mark.dataset.drop = drop.where;
       this.dropMark = { element: mark, where: drop.where };
     }
   }
 
+  private autoScroll(): void {
+    const box = this.list.getBoundingClientRect();
+    const edge = 44;
+    let step = 0;
+    if (this.pointerY < box.top + edge)
+      step = -Math.ceil(((box.top + edge - this.pointerY) / edge) * 16);
+    else if (this.pointerY > box.bottom - edge)
+      step = Math.ceil(((this.pointerY - (box.bottom - edge)) / edge) * 16);
+    if (!step) return;
+    const before = this.list.scrollTop;
+    this.list.scrollTop += step;
+    if (this.list.scrollTop !== before)
+      this.showDrop(this.dropAt(this.pointerY));
+  }
+
+  private onDragOver(event: DragEvent): void {
+    if (!this.drag) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    this.pointerY = event.clientY;
+    this.showDrop(this.dropAt(event.clientY));
+    if (!this.scrollTimer)
+      this.scrollTimer = window.setInterval(() => this.autoScroll(), 40);
+  }
+
   private onDrop(event: DragEvent): void {
-    const drop = this.dropFor(event);
     const drag = this.drag;
+    const drop = this.dropAt(event.clientY);
     this.clearDrag();
     if (!drop || !drag || drop.where === "none") return;
     event.preventDefault();
@@ -990,6 +1037,8 @@ export class Sidebar {
   private clearDrag(): void {
     this.clearDropMark();
     this.drag = null;
+    window.clearInterval(this.scrollTimer);
+    this.scrollTimer = 0;
     delete this.list.dataset.drag;
     for (const element of Array.from(this.list.querySelectorAll(".dragging")))
       element.classList.remove("dragging");
