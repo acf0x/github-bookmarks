@@ -1,5 +1,6 @@
 import { normalizeHostname } from "./domain";
 import { hostPattern } from "./hosts";
+import { BACKGROUND_PRESETS, toneOf } from "./background-color";
 import { send } from "./client";
 import type { Settings, State } from "./domain";
 import { MAX_IMPORT_CHARS, formatBackup } from "./transfer";
@@ -20,6 +21,8 @@ const list = document.querySelector<HTMLUListElement>("#hosts")!;
 const status = document.querySelector<HTMLElement>("#status")!;
 const backupStatus = document.querySelector<HTMLElement>("#backup-status")!;
 const languageSelect = document.querySelector<HTMLSelectElement>("#language")!;
+
+const bgPicker = document.querySelector<HTMLElement>("#bg-picker")!;
 
 let language = resolveLanguage("auto");
 const tr = (key: Key, params?: Params) => t(language, key, params);
@@ -54,11 +57,56 @@ function translatePage(): void {
   }
 }
 
+function renderBackground(settings: Settings): void {
+  const tone =
+    settings.theme === "auto"
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : settings.theme;
+  const current =
+    tone === "dark" ? settings.darkBackground : settings.lightBackground;
+  const choose = (hex: string): Promise<unknown> =>
+    send({
+      type: "settings",
+      patch: {
+        theme: toneOf(hex),
+        ...(toneOf(hex) === "dark"
+          ? { darkBackground: hex }
+          : { lightBackground: hex }),
+      },
+    })
+      .then(() => render())
+      .catch((error) => {
+        status.textContent = errorText(language, error);
+      });
+  bgPicker.replaceChildren();
+  for (const preset of BACKGROUND_PRESETS) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.setAttribute("aria-pressed", String(preset.hex === current));
+    const dot = document.createElement("span");
+    dot.className = "bg-dot";
+    dot.style.background = preset.hex;
+    element.append(dot, document.createTextNode(tr(preset.key)));
+    element.addEventListener("click", () => void choose(preset.hex));
+    bgPicker.append(element);
+  }
+  const custom = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "color";
+  input.value = current;
+  input.addEventListener("change", () => void choose(input.value));
+  custom.append(input, document.createTextNode(tr("bgCustom")));
+  bgPicker.append(custom);
+}
+
 async function render(): Promise<void> {
   const state = await send<State>({ type: "state" });
   language = resolveLanguage(state.settings.language);
   languageSelect.value = state.settings.language;
   translatePage();
+  renderBackground(state.settings);
   list.replaceChildren();
   for (const host of state.hosts) {
     const row = document.createElement("li");

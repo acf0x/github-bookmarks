@@ -1,7 +1,7 @@
 :host {
-  --bg: #ffffff;
-  --panel-bg: #ffffff;
-  --subtle: #f6f8fa;
+  --bg: #f6f8fa;
+  --panel-bg: #f6f8fa;
+  --subtle: #ffffff;
   --text: #1f2328;
   --muted: #59636e;
   --line: #d1d9e0;
@@ -20,14 +20,14 @@
   line-height: 1.4;
 }
 :host([data-theme="dark"]) {
-  --bg: #010409;
-  --panel-bg: #010409;
-  --subtle: #151b23;
+  --bg: #161a22;
+  --panel-bg: #161a22;
+  --subtle: #1e232d;
   --text: #f0f6fc;
   --muted: #9198a1;
   --line: #3d444d;
   --accent: #4493f8;
-  --hover: #22272e;
+  --hover: #272d38;
   --focus: #4493f8;
   --danger: #f85149;
   color-scheme: dark;
@@ -693,6 +693,48 @@ a:focus-visible,
   background: var(--subtle);
   color: var(--text);
   font-size: 12px;
+}
+.bg-picker {
+  display: grid;
+  gap: 6px;
+}
+.bg-swatch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--subtle);
+  color: var(--text);
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.bg-swatch:hover {
+  background: var(--hover);
+}
+.bg-swatch[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.bg-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.bg-custom input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 .settings-view {
   min-height: 0;

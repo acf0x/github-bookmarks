@@ -297,3 +297,14 @@ it("rejects unknown icons and invalid colors without writing", async () => {
   await styleFolder("missing", { icon: "cloud", color: null });
   expect(writes).toHaveLength(before);
 });
+
+it("persists sidebar backgrounds and rejects invalid colors", async () => {
+  expect((await readState()).settings).toMatchObject({
+    lightBackground: "#f6f8fa",
+    darkBackground: "#161a22",
+  });
+  await updateSettings({ darkBackground: "#03060A" });
+  expect((await readState()).settings.darkBackground).toBe("#03060a");
+  await updateSettings({ darkBackground: "not-a-color" });
+  expect((await readState()).settings.darkBackground).toBe("#161a22");
+});

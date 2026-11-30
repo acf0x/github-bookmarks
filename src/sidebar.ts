@@ -8,6 +8,12 @@ import {
   type Settings,
   type State,
 } from "./domain";
+import {
+  BACKGROUND_PRESETS,
+  surfaces,
+  toneOf,
+  type Tone,
+} from "./background-color";
 import { send } from "./client";
 import {
   count,
@@ -46,6 +52,8 @@ export class Sidebar {
   private lang: Language = "en";
   private bindings: (() => void)[] = [];
   private languageSelect: HTMLSelectElement;
+  private backgroundButtons: { element: HTMLButtonElement; hex: string }[] = [];
+  private customBackground!: HTMLInputElement;
   private panelTitle: HTMLElement;
   private count: HTMLElement;
   private addCurrent: HTMLButtonElement;
@@ -339,13 +347,36 @@ export class Sidebar {
       (!mode &&
         (html.getAttribute("data-dark-theme") !== null ||
           getComputedStyle(html).colorScheme.includes("dark")));
-    this.host.dataset.theme =
+    const tone: Tone =
       this.settings.theme === "auto"
         ? dark
           ? "dark"
           : "light"
         : this.settings.theme;
+    this.host.dataset.theme = tone;
+    const colors = surfaces(
+      tone === "dark"
+        ? this.settings.darkBackground
+        : this.settings.lightBackground,
+      tone,
+    );
+    this.host.style.setProperty("--bg", colors.bg);
+    this.host.style.setProperty("--panel-bg", colors.bg);
+    this.host.style.setProperty("--subtle", colors.subtle);
+    this.host.style.setProperty("--hover", colors.hover);
+    this.syncThemeButton();
+    this.syncBackgroundPicker();
   };
+
+  private syncThemeButton(): void {
+    const themeButton = this.root.querySelector<HTMLButtonElement>(
+      '[data-action="theme"]',
+    );
+    if (!themeButton) return;
+    const isDark = this.host.dataset.theme === "dark";
+    themeButton.title = this.tr(isDark ? "themeToLight" : "themeToDark");
+    themeButton.replaceChildren(icon(isDark ? "sun" : "moon"));
+  }
 
   private async setSettings(
     patch: Partial<Settings>,
@@ -435,6 +466,10 @@ export class Sidebar {
       });
     });
 
+    const backgroundHint = document.createElement("p");
+    backgroundHint.className = "hint";
+    this.label(backgroundHint, "bgHint");
+
     const hosts = this.textButton("manageHosts", "settings");
     hosts.addEventListener("click", () => {
       void send({ type: "open-options" }).catch((error) =>
@@ -450,12 +485,70 @@ export class Sidebar {
       this.editor,
       editRow,
       this.editorStatus,
+      heading("background"),
+      backgroundHint,
+      this.buildBackgroundPicker(),
       heading("language"),
       this.languageSelect,
       heading("githubEnterprise"),
       hosts,
     );
     this.settingsView.append(header, body);
+  }
+
+  private buildBackgroundPicker(): HTMLElement {
+    const wrap = document.createElement("div");
+    wrap.className = "bg-picker";
+    for (const preset of BACKGROUND_PRESETS) {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "bg-swatch";
+      const dot = document.createElement("span");
+      dot.className = "bg-dot";
+      dot.style.background = preset.hex;
+      const name = document.createElement("span");
+      this.label(name, preset.key);
+      element.append(dot, name);
+      element.addEventListener(
+        "click",
+        () => void this.chooseBackground(preset.hex),
+      );
+      this.backgroundButtons.push({ element, hex: preset.hex });
+      wrap.append(element);
+    }
+    const custom = document.createElement("label");
+    custom.className = "bg-swatch bg-custom";
+    this.customBackground = document.createElement("input");
+    this.customBackground.type = "color";
+    this.customBackground.addEventListener(
+      "change",
+      () => void this.chooseBackground(this.customBackground.value),
+    );
+    const customName = document.createElement("span");
+    this.label(customName, "bgCustom");
+    custom.append(this.customBackground, customName);
+    wrap.append(custom);
+    return wrap;
+  }
+
+  private async chooseBackground(hex: string): Promise<void> {
+    const tone = toneOf(hex);
+    await this.setSettings({
+      theme: tone,
+      ...(tone === "dark" ? { darkBackground: hex } : { lightBackground: hex }),
+    });
+  }
+
+  private syncBackgroundPicker(): void {
+    if (!this.backgroundButtons.length) return;
+    const tone = this.host.dataset.theme as Tone;
+    const current =
+      tone === "dark"
+        ? this.settings.darkBackground
+        : this.settings.lightBackground;
+    for (const { element, hex } of this.backgroundButtons)
+      element.setAttribute("aria-pressed", String(hex === current));
+    this.customBackground.value = current;
   }
 
   private textButton(key: Key, iconName?: string): HTMLButtonElement {
@@ -572,19 +665,6 @@ export class Sidebar {
     this.syncTheme();
     this.applyLanguage();
     this.languageSelect.value = this.settings.language;
-    const themeButton = this.root.querySelector<HTMLButtonElement>(
-      '[data-action="theme"]',
-    );
-    if (themeButton) {
-      const next = this.host.dataset.theme === "dark" ? "light" : "dark";
-      themeButton.title = this.tr(
-        next === "dark" ? "themeToDark" : "themeToLight",
-      );
-      themeButton.setAttribute(
-        "aria-pressed",
-        String(this.host.dataset.theme === "dark"),
-      );
-    }
     const resize = this.root.querySelector<HTMLElement>(".resize");
     resize?.setAttribute("aria-valuenow", String(this.settings.width));
     resize?.setAttribute(

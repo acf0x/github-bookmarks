@@ -1,3 +1,8 @@
+import {
+  DEFAULT_DARK_BACKGROUND,
+  DEFAULT_LIGHT_BACKGROUND,
+  normalizeHexColor,
+} from "./background-color";
 import { FOLDER_ICONS } from "./folder-icons";
 
 export interface Repository {
@@ -29,6 +34,8 @@ export interface Settings {
   width: number;
   handleY: number;
   theme: "auto" | "light" | "dark";
+  lightBackground: string;
+  darkBackground: string;
   language: "auto" | "en" | "es";
 }
 
@@ -46,6 +53,8 @@ export const DEFAULT_SETTINGS: Settings = {
   width: 320,
   handleY: 40,
   theme: "auto",
+  lightBackground: DEFAULT_LIGHT_BACKGROUND,
+  darkBackground: DEFAULT_DARK_BACKGROUND,
   language: "auto",
 };
 
@@ -258,6 +267,11 @@ export function validateSettings(value: unknown): Settings {
         : DEFAULT_SETTINGS.handleY,
     theme:
       data.theme === "dark" || data.theme === "light" ? data.theme : "auto",
+    lightBackground:
+      normalizeHexColor(data.lightBackground) ??
+      DEFAULT_SETTINGS.lightBackground,
+    darkBackground:
+      normalizeHexColor(data.darkBackground) ?? DEFAULT_SETTINGS.darkBackground,
     language:
       data.language === "en" || data.language === "es" ? data.language : "auto",
   };

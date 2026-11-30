@@ -1,3 +1,4 @@
+import { normalizeHexColor } from "./background-color";
 import type { Settings } from "./domain";
 import { MAX_IMPORT_CHARS, type ImportMode } from "./transfer";
 
@@ -128,6 +129,8 @@ export function validateMessage(value: unknown): Message | null {
               "width",
               "handleY",
               "theme",
+              "lightBackground",
+              "darkBackground",
               "language",
             ].includes(key),
         )
@@ -152,6 +155,8 @@ export function validateMessage(value: unknown): Message | null {
         !["auto", "light", "dark"].includes(String(patch.theme))
       )
         return null;
+      for (const key of ["lightBackground", "darkBackground"] as const)
+        if (key in patch && normalizeHexColor(patch[key]) === null) return null;
       if (
         "language" in patch &&
         !["auto", "en", "es"].includes(String(patch.language))

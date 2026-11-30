@@ -96,7 +96,7 @@ try {
         document
           .querySelector("gh-bookmarks")
           .shadowRoot.querySelector(".bookmark-row"),
-      ).backgroundColor === "rgb(21, 27, 35)",
+      ).backgroundColor === "rgb(31, 35, 43)",
   );
   await page.screenshot({ path: "screenshots/dark.png", fullPage: false });
 
@@ -296,13 +296,34 @@ try {
             .shadowRoot.querySelector(".panel"),
         ).backgroundColor,
     );
-  const palette = { dark: "rgb(1, 4, 9)", light: "rgb(255, 255, 255)" };
+  const palette = { dark: "rgb(22, 26, 34)", light: "rgb(246, 248, 250)" };
   assert.equal(
     await panelBackground(),
     themeBefore === "dark" ? palette.light : palette.dark,
   );
-  await bar.getByRole("button", { name: "Change theme" }).click();
+  const themeButton = bar.getByRole("button", { name: "Change theme" });
+  const themeState = () =>
+    page.evaluate(() => {
+      const host = document.querySelector("gh-bookmarks");
+      const button = host.shadowRoot.querySelector('[data-action="theme"]');
+      return {
+        theme: host.dataset.theme,
+        pressed: button.getAttribute("aria-pressed"),
+        moon: button
+          .querySelector("path")
+          .getAttribute("d")
+          .startsWith("M13.5"),
+        background: getComputedStyle(button).backgroundColor,
+      };
+    });
+  const toggled = await themeState();
+  assert.equal(toggled.pressed, null);
+  assert.equal(toggled.moon, toggled.theme !== "dark");
+  await themeButton.hover();
+  assert.notEqual((await themeState()).background, "rgba(0, 0, 0, 0)");
+  await themeButton.click();
   assert.equal(await panelBackground(), palette[themeBefore]);
+  assert.equal((await themeState()).moon, themeBefore !== "dark");
   await bar.getByRole("button", { name: "Change theme" }).click();
   page.once("dialog", (dialog) => dialog.accept("Renamed repo"));
   await bar.locator(".bookmark-row").first().hover();
@@ -677,6 +698,53 @@ try {
   assert.equal(await arrow(), leftArrow);
 
   await bar.getByRole("button", { name: "Settings and data" }).click();
+  const panelColor = () =>
+    page.evaluate(() => {
+      const host = document.querySelector("gh-bookmarks");
+      return {
+        theme: host.dataset.theme,
+        color: getComputedStyle(host.shadowRoot.querySelector(".panel"))
+          .backgroundColor,
+      };
+    });
+  const expectPanel = async (theme, color) => {
+    await page.waitForFunction(
+      ([wantTheme, wantColor]) => {
+        const host = document.querySelector("gh-bookmarks");
+        return (
+          host.dataset.theme === wantTheme &&
+          getComputedStyle(host.shadowRoot.querySelector(".panel"))
+            .backgroundColor === wantColor
+        );
+      },
+      [theme, color],
+    );
+  };
+  await bar.getByRole("button", { name: "Dark default" }).click();
+  await expectPanel("dark", "rgb(3, 6, 10)");
+  assert.equal(
+    await bar
+      .getByRole("button", { name: "Dark default" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await bar
+      .getByRole("button", { name: "Soft dark" })
+      .getAttribute("aria-pressed"),
+    "false",
+  );
+  await bar.getByRole("button", { name: "Soft dark" }).click();
+  await expectPanel("dark", "rgb(22, 26, 34)");
+  await bar.getByLabel("Custom color").fill("#102030");
+  await expectPanel("dark", "rgb(16, 32, 48)");
+  await bar.getByRole("button", { name: "Light default" }).click();
+  await expectPanel("light", "rgb(246, 248, 250)");
+  assert.equal((await panelColor()).theme, "light");
+  await bar.getByLabel("Custom color").fill("#e8f0ff");
+  await expectPanel("light", "rgb(232, 240, 255)");
+  await bar.getByRole("button", { name: "Light default" }).click();
+  await expectPanel("light", "rgb(246, 248, 250)");
   await bar.getByLabel("Interface language").selectOption("es");
   await bar.getByRole("button", { name: "Exportar JSON" }).waitFor();
   assert.equal(
@@ -786,6 +854,21 @@ try {
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   await options.locator("#host").waitFor();
+  await options.getByRole("button", { name: "Dark default" }).click();
+  await options
+    .getByRole("button", { name: "Dark default" })
+    .and(options.locator('[aria-pressed="true"]'))
+    .waitFor();
+  const storedBackground = await worker.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get("settings");
+    return [settings.theme, settings.darkBackground];
+  });
+  assert.deepEqual(storedBackground, ["dark", "#03060a"]);
+  await options.getByRole("button", { name: "Soft dark" }).click();
+  await options
+    .getByRole("button", { name: "Soft dark" })
+    .and(options.locator('[aria-pressed="true"]'))
+    .waitFor();
   const optionsDownload = options.waitForEvent("download");
   await options.locator("#export").click();
   assert.match((await optionsDownload).suggestedFilename(), /\.json$/);

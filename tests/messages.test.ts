@@ -163,3 +163,18 @@ it("validates placement and collapse messages", () => {
       }),
     ).toBeNull();
 });
+
+it("validates background colors in settings patches", () => {
+  expect(
+    validateMessage({
+      type: "settings",
+      patch: { theme: "dark", darkBackground: "#03060a" },
+    }),
+  ).not.toBeNull();
+  expect(
+    validateMessage({ type: "settings", patch: { lightBackground: "red" } }),
+  ).toBeNull();
+  expect(
+    validateMessage({ type: "settings", patch: { darkBackground: 3 } }),
+  ).toBeNull();
+});
