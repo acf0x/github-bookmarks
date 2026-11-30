@@ -1,3 +1,10 @@
+import {
+  DEFAULT_DARK_BACKGROUND,
+  DEFAULT_LIGHT_BACKGROUND,
+  normalizeHexColor,
+} from "./background-color";
+import { FOLDER_ICONS } from "./folder-icons";
+
 export interface Repository {
   id: string;
   origin: string;
@@ -15,6 +22,9 @@ export interface Bookmark extends Repository {
 export interface Folder {
   id: string;
   name: string;
+  icon?: string;
+  color?: string;
+  collapsed?: boolean;
 }
 
 export interface Settings {
@@ -24,6 +34,9 @@ export interface Settings {
   width: number;
   handleY: number;
   theme: "auto" | "light" | "dark";
+  lightBackground: string;
+  darkBackground: string;
+  language: "auto" | "en" | "es";
 }
 
 export interface State {
@@ -40,6 +53,9 @@ export const DEFAULT_SETTINGS: Settings = {
   width: 320,
   handleY: 40,
   theme: "auto",
+  lightBackground: DEFAULT_LIGHT_BACKGROUND,
+  darkBackground: DEFAULT_DARK_BACKGROUND,
+  language: "auto",
 };
 
 const reservedOwners = new Set([
@@ -176,18 +192,59 @@ export function filterBookmarks(
     : bookmarks;
 }
 
-export function moveBookmark(
+function insertAt<T>(items: T[], index: number, item: T): T[] {
+  const result = [...items];
+  result.splice(index, 0, item);
+  return result;
+}
+
+export function placeFolder(
+  folders: Folder[],
+  id: string,
+  beforeId: string | null,
+): Folder[] {
+  const moving = folders.find((folder) => folder.id === id);
+  if (!moving || beforeId === id) return folders;
+  const rest = folders.filter((folder) => folder.id !== id);
+  const index =
+    beforeId === null
+      ? rest.length
+      : rest.findIndex((folder) => folder.id === beforeId);
+  if (index < 0) return folders;
+  const result = insertAt(rest, index, moving);
+  return result.every((folder, i) => folder === folders[i]) ? folders : result;
+}
+
+export function placeBookmark(
   bookmarks: Bookmark[],
   id: string,
-  targetId: string,
+  folderId: string | null,
+  beforeId: string | null,
 ): Bookmark[] {
-  const from = bookmarks.findIndex((item) => item.id === id);
-  const to = bookmarks.findIndex((item) => item.id === targetId);
-  if (from < 0 || to < 0 || from === to) return bookmarks;
-  const result = [...bookmarks];
-  const [item] = result.splice(from, 1);
-  if (item) result.splice(to, 0, item);
-  return result;
+  const moving = bookmarks.find((item) => item.id === id);
+  if (!moving || beforeId === id) return bookmarks;
+  const rest = bookmarks.filter((item) => item.id !== id);
+  const moved: Bookmark = { ...moving };
+  delete moved.folderId;
+  if (folderId) moved.folderId = folderId;
+  let index: number;
+  if (beforeId === null) {
+    let last = -1;
+    rest.forEach((item, i) => {
+      if ((item.folderId ?? null) === folderId) last = i;
+    });
+    index = last < 0 ? rest.length : last + 1;
+  } else {
+    index = rest.findIndex((item) => item.id === beforeId);
+    if (index < 0) return bookmarks;
+  }
+  const result = insertAt(rest, index, moved);
+  const same = result.every(
+    (item, i) =>
+      item.id === bookmarks[i]?.id &&
+      (item.folderId ?? null) === (bookmarks[i]?.folderId ?? null),
+  );
+  return same ? bookmarks : result;
 }
 
 export function validateSettings(value: unknown): Settings {
@@ -210,6 +267,13 @@ export function validateSettings(value: unknown): Settings {
         : DEFAULT_SETTINGS.handleY,
     theme:
       data.theme === "dark" || data.theme === "light" ? data.theme : "auto",
+    lightBackground:
+      normalizeHexColor(data.lightBackground) ??
+      DEFAULT_SETTINGS.lightBackground,
+    darkBackground:
+      normalizeHexColor(data.darkBackground) ?? DEFAULT_SETTINGS.darkBackground,
+    language:
+      data.language === "en" || data.language === "es" ? data.language : "auto",
   };
 }
 
@@ -238,22 +302,46 @@ export function validateBookmarks(value: unknown): Bookmark[] {
   return result;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+export function normalizeColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (/^#[0-9a-f]{3}$/i.test(text))
+    return `#${[...text.slice(1)].map((char) => char + char).join("")}`.toLowerCase();
+  return HEX_COLOR.test(text) ? text.toLowerCase() : undefined;
+}
+
+export function normalizeIcon(value: unknown): string | undefined {
+  return typeof value === "string" && Object.hasOwn(FOLDER_ICONS, value)
+    ? value
+    : undefined;
+}
+
 export function validateFolders(value: unknown): Folder[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
-  return value
-    .filter((entry): entry is Folder => {
-      if (
-        !entry ||
-        typeof entry.id !== "string" ||
-        typeof entry.name !== "string" ||
-        !entry.id ||
-        !entry.name.trim() ||
-        seen.has(entry.id)
-      )
-        return false;
-      seen.add(entry.id);
-      return true;
-    })
-    .map(({ id, name }) => ({ id, name: name.trim().slice(0, 100) }));
+  const result: Folder[] = [];
+  for (const entry of value) {
+    if (
+      !entry ||
+      typeof entry.id !== "string" ||
+      typeof entry.name !== "string" ||
+      !entry.id ||
+      !entry.name.trim() ||
+      seen.has(entry.id)
+    )
+      continue;
+    seen.add(entry.id);
+    const icon = normalizeIcon(entry.icon);
+    const color = normalizeColor(entry.color);
+    result.push({
+      id: entry.id,
+      name: entry.name.trim().slice(0, 100),
+      ...(icon ? { icon } : {}),
+      ...(color ? { color } : {}),
+      ...(entry.collapsed === true ? { collapsed: true } : {}),
+    });
+  }
+  return result;
 }

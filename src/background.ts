@@ -1,15 +1,20 @@
 import { normalizeHostname, parseRepository } from "./domain";
 import { addHost, hostPattern, reconcileHosts, removeHost } from "./hosts";
+import { LocalizedError } from "./i18n";
 import { validateMessage } from "./messages";
 import {
+  importBackup,
   initializeStore,
   readState,
   renameBookmark,
   addFolder,
   removeFolder,
-  moveToFolder,
+  renameFolder,
+  styleFolder,
+  moveBookmarkTo,
+  moveFolderTo,
   removeBookmark,
-  reorderBookmark,
+  setFolderCollapsed,
   toggleBookmark,
   updateSettings,
 } from "./store";
@@ -66,12 +71,6 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
         case "remove":
           respond({ ok: true, data: await removeBookmark(message.id) });
           break;
-        case "reorder":
-          respond({
-            ok: true,
-            data: await reorderBookmark(message.id, message.targetId),
-          });
-          break;
         case "rename":
           await renameBookmark(message.id, message.label);
           respond({ ok: true });
@@ -84,12 +83,41 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
           await removeFolder(message.id);
           respond({ ok: true });
           break;
-        case "move-folder":
-          await moveToFolder(message.id, message.folderId);
+        case "rename-folder":
+          await renameFolder(message.id, message.name);
+          respond({ ok: true });
+          break;
+        case "style-folder":
+          await styleFolder(message.id, {
+            icon: message.icon,
+            color: message.color,
+          });
+          respond({ ok: true });
+          break;
+        case "place-bookmark":
+          await moveBookmarkTo(message.id, message.folderId, message.beforeId);
+          respond({ ok: true });
+          break;
+        case "place-folder":
+          await moveFolderTo(message.id, message.beforeId);
+          respond({ ok: true });
+          break;
+        case "collapse-folder":
+          await setFolderCollapsed(message.id, message.collapsed);
           respond({ ok: true });
           break;
         case "settings":
           respond({ ok: true, data: await updateSettings(message.patch) });
+          break;
+        case "import":
+          respond({
+            ok: true,
+            data: await importBackup(message.json, message.mode),
+          });
+          break;
+        case "open-options":
+          await chrome.runtime.openOptionsPage();
+          respond({ ok: true });
           break;
         case "add-host":
           respond({ ok: true, data: await addHost(message.host) });
@@ -103,6 +131,9 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
       respond({
         ok: false,
         error: error instanceof Error ? error.message : "Unexpected error",
+        ...(error instanceof LocalizedError
+          ? { errorKey: error.key, errorParams: error.params }
+          : {}),
       });
     }
   })();

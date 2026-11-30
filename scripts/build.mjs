@@ -19,6 +19,7 @@ await Promise.all([
   cp("manifest.json", "dist/manifest.json"),
   cp("src/options.html", "dist/options.html"),
   cp("icons", "dist/icons", { recursive: true }),
+  cp("_locales", "dist/_locales", { recursive: true }),
 ]);
 
 await mkdir("dist-firefox", { recursive: true });
@@ -53,4 +54,5 @@ await Promise.all([
   ),
   cp("src/options.html", "dist-firefox/options.html"),
   cp("icons", "dist-firefox/icons", { recursive: true }),
+  cp("_locales", "dist-firefox/_locales", { recursive: true }),
 ]);

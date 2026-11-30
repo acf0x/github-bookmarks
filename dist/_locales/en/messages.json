@@ -1,0 +1,8 @@
+{
+  "extName": { "message": "GitHub Bookmarks" },
+  "extShortName": { "message": "Bookmarks" },
+  "extDescription": {
+    "message": "Private, local repository favorites for GitHub and GitHub Enterprise."
+  },
+  "extActionTitle": { "message": "GitHub Bookmarks settings" }
+}

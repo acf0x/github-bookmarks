@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "GitHub Bookmarks",
-  "short_name": "Bookmarks",
-  "description": "Private, local repository favorites for GitHub and GitHub Enterprise.",
-  "version": "0.2.0",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "version": "0.3.0",
   "minimum_chrome_version": "123",
   "permissions": ["storage", "scripting"],
   "host_permissions": ["https://github.com/*"],
   "optional_host_permissions": ["https://*/*"],
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://github.com/*"],
@@ -16,7 +19,9 @@
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_title": "GitHub Bookmarks settings" },
+  "action": {
+    "default_title": "__MSG_extActionTitle__"
+  },
   "options_page": "options.html",
   "icons": {
     "16": "icons/icon-16.png",

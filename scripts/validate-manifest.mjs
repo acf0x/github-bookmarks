@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 
 const manifest = JSON.parse(await readFile("dist/manifest.json", "utf8"));
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, "0.2.0");
+assert.equal(manifest.version, "0.3.0");
 assert.equal(manifest.minimum_chrome_version, "123");
 assert.deepEqual(manifest.permissions.sort(), ["scripting", "storage"]);
 assert.deepEqual(manifest.host_permissions, ["https://github.com/*"]);
@@ -20,6 +20,22 @@ for (const [size, file] of Object.entries(manifest.icons)) {
   const png = await readFile(`dist/${file}`);
   assert.equal(png.readUInt32BE(16), Number(size));
   assert.equal(png.readUInt32BE(20), Number(size));
+}
+for (const dir of ["dist", "dist-firefox"]) {
+  const base = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
+  assert.equal(base.default_locale, "en");
+  const messages = {};
+  for (const locale of ["en", "es"])
+    messages[locale] = JSON.parse(
+      await readFile(`${dir}/_locales/${locale}/messages.json`, "utf8"),
+    );
+  assert.deepEqual(
+    Object.keys(messages.es).sort(),
+    Object.keys(messages.en).sort(),
+  );
+  const text = JSON.stringify(base);
+  for (const [, key] of text.matchAll(/__MSG_(\w+)__/g))
+    assert.equal(key in messages.en, true, `${dir}: missing ${key}`);
 }
 console.log("Manifest and referenced assets are valid.");
 const firefox = JSON.parse(
