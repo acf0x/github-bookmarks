@@ -45,12 +45,13 @@ The storage keys and identity fields come from [domain.ts](../src/domain.ts) and
 | folders    Folder[] of { id, name }               |
 | hosts      approved GHES hostnames[]              |
 | settings   open, pinned, side, width,             |
-|            handleY, theme, language               |
+|            handleY, theme, language,             |
+|            lightBackground, darkBackground       |
 |                                                   |
 +---------------------------------------------------+
 ```
 
-This uses mdxcn's [GraphSpec Markdown representation](https://mdxcn.dev/docs/graph-spec). Bookmark `label` overrides the displayed name only; the saved repository identity never changes. Deleting a folder moves its bookmarks back to the top level. `handleY` is the vertical handle position (0–100) and `theme` is `auto`, `light`, or `dark`. `language` is `auto` (follow the browser), `en`, or `es`. The order of the `folders` array is the display order. A folder may carry `collapsed: true`, which is saved so the expanded state is shared by every page and tab; any other value is dropped on read. `width` is clamped to 260–520 pixels; the default is 320. Repository identity comparisons fold owner and repository casing, while the saved URL preserves their display casing.
+This uses mdxcn's [GraphSpec Markdown representation](https://mdxcn.dev/docs/graph-spec). Bookmark `label` overrides the displayed name only; the saved repository identity never changes. Deleting a folder moves its bookmarks back to the top level. `handleY` is the vertical handle position (0–100) and `theme` is `auto`, `light`, or `dark`. `lightBackground` and `darkBackground` are the sidebar background for each theme, stored as lowercase `#rrggbb` (defaults `#f6f8fa` and `#161a22`); invalid values fall back to the defaults. [background-color.ts](../src/background-color.ts) holds the three presets (Light default `#F6F8FA`, Dark default `#03060A`, Soft dark `#161A22`), decides whether a color is light or dark by its brightness, and derives the row and hover surface colors from the chosen background. `language` is `auto` (follow the browser), `en`, or `es`. The order of the `folders` array is the display order. A folder may carry `collapsed: true`, which is saved so the expanded state is shared by every page and tab; any other value is dropped on read. `width` is clamped to 260–520 pixels; the default is 320. Repository identity comparisons fold owner and repository casing, while the saved URL preserves their display casing.
 
 GitHub.com uses a manifest content script. GHES hosts are registered dynamically after an exact optional HTTPS host permission is granted from the options page. Registration persists across browser sessions. Startup reconciliation drops hosts whose permission was revoked and unregisters stale scripts. Removal unregisters the specific host script and revokes its specific origin permission.
 

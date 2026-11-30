@@ -6,7 +6,7 @@ A small Chromium and Firefox extension for saving GitHub repositories in an inte
 
 ## Install
 
-For Chrome 123+ or Edge 123+, download and extract the [Chromium release ZIP](https://github.com/acf0x/github-bookmarks/releases/tag/v0.2.0), or clone `main`. This quick path uses mdxcn's [Steps Markdown representation](https://mdxcn.dev/docs/steps):
+For Chrome 123+ or Edge 123+, download and extract the [Chromium release ZIP](https://github.com/acf0x/github-bookmarks/releases/tag/v0.3.0), or clone `main`. This quick path uses mdxcn's [Steps Markdown representation](https://mdxcn.dev/docs/steps):
 
 ```text
 +------------------ [ INSTALL ] -------------------+
@@ -49,7 +49,8 @@ For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Op
 - Each folder has a palette button in its hover menu to choose an icon (161 bundled icons, searchable, in ten groups, including technology logos such as Azure, AWS, Terraform, Docker, Python and TypeScript) and a color. The picker has two tabs: **Icon** (search and grid) and **Color**, with a draggable saturation/brightness area, a hue bar, nine presets, and a hex field. Arrow keys work on the area and the hue bar (hold Shift for bigger steps). **Remove color** goes back to the default folder color. Icons are bundled, so nothing is downloaded and no extra permission is needed.
 - Rename, move, and delete controls appear as a floating menu over a row or folder when you hover it or focus it with the keyboard, so names are shown in full otherwise. On a repository the menu is a single row of four buttons (rename, up, down, delete), about 104 px wide, so most of the name stays clickable even in a narrow panel.
 - The interface is available in English and Spanish. Pick **Automatic** (follows the browser), **English**, or **Español** under **Settings & data** in the sidebar or on the options page.
-- The sun button in the footer switches between light and dark. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
+- The footer button switches between light and dark. It shows a moon in light mode and a sun in dark mode, which is the mode you will switch to. The sidebar uses its own palette, so it follows this choice even when GitHub is in the other mode.
+- Choose the sidebar background under **Settings & data** or on the options page: **Light default** (`#F6F8FA`), **Dark default** (`#03060A`), **Soft dark** (`#161A22`), or any custom color. A light color switches the sidebar to the light theme and a dark color to the dark theme; each theme remembers its own background, so the footer theme button returns to the last one you chose.
 - The sliders button in the footer opens **Settings & data**: export the list as a JSON file, import a JSON file, or edit the whole list as JSON and **Apply (replace)** or **Merge** it. A link there opens Enterprise host settings.
 - Search by owner, repository name, or hostname. Links keep normal browser behavior, including open in a new tab.
 
