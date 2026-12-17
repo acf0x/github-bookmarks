@@ -1,6 +1,6 @@
-# Reproducing GitHub Bookmarks 1.0.0 for AMO review
+# Reproducing GitHub Bookmarks for AMO review
 
-This source archive contains the TypeScript source, scripts, manifests, icons, locales, third-party notices, `package.json`, and `package-lock.json`. It excludes generated bundles and development screenshots.
+This source archive contains the TypeScript source, scripts, manifest, icons, locales, third-party notices, `package.json`, and `package-lock.json`. It excludes generated bundles and development screenshots. The version is recorded in `manifest.json` and `package.json`.
 
 Use a supported Node.js 22 or later release and npm. On a clean checkout or extraction with LF text files:
 

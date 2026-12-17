@@ -1,6 +1,6 @@
 # Privacy policy for GitHub Bookmarks
 
-GitHub Bookmarks saves repository URLs, optional names and folders, approved GitHub Enterprise hostnames, and interface preferences in the browser's local extension storage. This lets you organize repositories in the sidebar. The data stays in the browser profile and is not synchronized by this extension.
+GitHub Bookmarks saves repository URLs, their owner and repository names, the date each bookmark was added, optional labels and folders, approved GitHub Enterprise hostnames, and interface preferences in the browser's local extension storage. This lets you organize repositories in the sidebar. The data stays in the browser profile and is not synchronized by this extension.
 
 The extension reads repository identity and page metadata on `github.com` and on GitHub Enterprise HTTPS hosts that you explicitly approve. It does not read repository source code, cookies, credentials, or GitHub tokens. It does not use a backend, analytics, advertising, or remote code, and does not send saved data to the developer or third parties. Normal links you choose to open are handled by your browser and the destination site.
 
