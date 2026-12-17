@@ -239,6 +239,7 @@ it("persists the interface language and defaults to auto", async () => {
 
 it("renames folders, trims, ignores unknown ids and rejects duplicates", async () => {
   await addFolder("Infra");
+  await expect(addFolder(" infra ")).rejects.toThrow(/already exists/);
   await addFolder("Apps");
   const [infra, apps] = (await readState()).folders;
   await renameFolder(infra!.id, "  Platform  ");

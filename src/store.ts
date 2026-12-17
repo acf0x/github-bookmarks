@@ -78,12 +78,18 @@ export async function renameBookmark(id: string, label: string): Promise<void> {
 
 export async function addFolder(name: string): Promise<void> {
   await serialize(async () => {
+    const clean = name.trim().slice(0, 100);
+    if (!clean) return;
     const { folders } = await readState();
+    if (
+      folders.some(
+        (folder) =>
+          folder.name.toLocaleLowerCase() === clean.toLocaleLowerCase(),
+      )
+    )
+      throw new LocalizedError("errFolderExists");
     await chrome.storage.local.set({
-      folders: [
-        ...folders,
-        { id: crypto.randomUUID(), name: name.trim().slice(0, 100) },
-      ],
+      folders: [...folders, { id: crypto.randomUUID(), name: clean }],
     });
   });
 }

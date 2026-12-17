@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 - 2026-12-17
+
+- Prepare the first store release for Chrome Web Store and Firefox Add-ons.
+- Prevent new duplicate folder names. Exports of older data preserve distinct same-named folders by giving them distinct names in the backup.
+- Disable the extension in private browsing windows so private-session repository data cannot be saved.
+- Include third-party icon license notices in both extension packages and publish a privacy policy.
+- Make the build consistent across Windows and other platforms by fixing text file line endings.
+
 ## 0.3.0 — 2026-11-30
 
 - Add a **Background** setting, in Settings & data and on the options page, with three presets (Light default `#F6F8FA`, Dark default `#03060A`, Soft dark `#161A22`) and a custom color. Each theme remembers its own background.

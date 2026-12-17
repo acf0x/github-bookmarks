@@ -1,5 +1,9 @@
 # Architecture and security
 
+New folders must have distinct names ignoring case. Legacy data may contain duplicates from earlier versions; JSON export gives those folders distinct names (for example `Infra` and `Infra (2)`) so restoring a backup keeps their bookmarks separate. No saved repository data is bundled with the extension release.
+
+JSON import also treats folder names as equal ignoring case, consistent with creating and renaming folders.
+
 ## Project map
 
 This is a Manifest V3 extension with separate Chromium and Firefox builds. The source and build paths below match the repository; `dist` and `dist-firefox` are generated packages.

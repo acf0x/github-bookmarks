@@ -1,12 +1,14 @@
 # GitHub Bookmarks
 
+[Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
 A small Chromium and Firefox extension for saving GitHub repositories in an integrated sidebar. Bookmarks are local to this browser profile. It works on `github.com` and on GitHub Enterprise Server (GHES) domains that you explicitly approve. No token, OAuth flow, GitHub API, or backend is involved.
 
 ![GitHub Bookmarks on GitHub](screenshots/github-live.png)
 
 ## Install
 
-For Chrome 123+ or Edge 123+, download and extract the [Chromium release ZIP](https://github.com/acf0x/github-bookmarks/releases/tag/v0.3.0), or clone `main`. This quick path uses mdxcn's [Steps Markdown representation](https://mdxcn.dev/docs/steps):
+For Chrome 123+ or Edge 123+, install the signed store release once it is approved. For local testing, use the Chromium release ZIP or clone `main`. This quick path uses mdxcn's [Steps Markdown representation](https://mdxcn.dev/docs/steps):
 
 ```text
 +------------------ [ INSTALL ] -------------------+
@@ -36,7 +38,7 @@ npm run build
 
 After rebuilding, click **Reload** for the extension on the browser extensions page.
 
-For Firefox 142+, the release includes an **unsigned XPI for temporary use**. Open `about:debugging`, select **This Firefox** → **Load Temporary Add-on**, and choose the XPI. Firefox removes temporary add-ons when it closes; permanent installation in Firefox stable requires Mozilla signing. The Firefox build is in `dist-firefox` and uses a background script instead of a service worker.
+For Firefox 142+, install the signed AMO release once it is approved. The local `dist-firefox` build can be loaded temporarily through `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Firefox removes temporary add-ons when it closes. Permanent installation in Firefox stable requires Mozilla signing. The Firefox build uses a background script instead of a service worker.
 
 ## Use
 
