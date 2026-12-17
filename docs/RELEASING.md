@@ -1,15 +1,39 @@
 # Releasing
 
-For version 1.0.0, upload the Firefox ZIP to AMO for listing and signing. The local ZIP is unsigned until Mozilla accepts and signs it; it is not a permanent Firefox installation package. Publish `PRIVACY.md` at its documented public URL before submitting the Chrome listing.
+## First store version
 
-For store releases, build from a clean checkout and run `npm ci`, `npm run check`, `npm run test:browser`, and `npx web-ext lint --source-dir dist-firefox`. Package only the contents of `dist` and `dist-firefox`, with `manifest.json` at each archive root. The packages must contain `THIRD_PARTY_NOTICES.md` and `third_party/`. Mozilla also needs a separate source ZIP for every version, containing the source, lockfile, build script, assets, and build instructions. See [store submission](STORE_SUBMISSION.md). Verify archives contain no user profile, bookmarks JSON, screenshots, test fixtures, or credentials.
+Version 1.0.0 was submitted manually to Chrome Web Store and Firefox Add-ons. Chrome Web Store API v2 cannot create the first item. The original [store submission notes](STORE_SUBMISSION.md) record the first-version requirements. Both stores review submissions before users receive them.
 
-Version 0.1.0 was published from `main` after [PR #1](https://github.com/acf0x/github-bookmarks/pull/1). The process remains manual; there is no release workflow or CI gate to change in this documentation update.
+## Future releases
 
-1. Update the version in `package.json`, `manifest.json`, and the changelog for an actual product change. Keep the Chromium and generated Firefox manifest versions aligned.
-2. Run the commands in [testing](TESTING.md), including `web-ext lint`. Do not treat synthetic GHES fixtures as evidence of a real Enterprise installation.
-3. Build both packages with `npm run build`. Package each directory's **contents** at the archive root, so `manifest.json` is at the root of the Chromium ZIP and Firefox XPI.
-4. Inspect the archives and record SHA-256 hashes in the release notes. State explicitly whether the Firefox XPI is unsigned and temporary or Mozilla-signed.
-5. Create a PR to `main`, review its documentation and permission impact, merge it, then tag the merged commit and attach both archives to the GitHub release.
+1. Make the product change in a PR. Update `package.json`, `manifest.json`, and `CHANGELOG.md` to the same new version. Review permission and privacy changes, and keep `PRIVACY.md` current.
+2. Merge the PR to `main`. The `Store release` workflow runs checks on PRs and can be run manually to verify packaging without contacting either store.
+3. Tag the merged commit `vX.Y.Z` and publish a non-prerelease GitHub release. The release tag must match both version fields and point to a commit on `main`.
+4. The workflow builds from that tag, checks the extension, packages Chrome and Firefox ZIPs plus a source ZIP, and attaches all three to the GitHub release. It then submits Chrome and Firefox independently.
+5. Inspect the Actions run and the two developer dashboards. A successful workflow means both submissions were accepted by the store APIs; it does not mean the stores approved them. Chrome uses `DEFAULT_PUBLISH`, so an approved update becomes public automatically. Mozilla reviews listed versions under its own process.
 
-The [0.1.0 release](https://github.com/acf0x/github-bookmarks/releases/tag/v0.1.0) contains a Chromium ZIP and an unsigned Firefox XPI. Firefox stable requires Mozilla signing for permanent installation. The mdxcn skill and Markdown figures are source documentation; neither belongs in the extension archives.
+The Firefox submission uses `web-ext sign --channel listed` with the matching source ZIP and release notes. The Chrome submission uses API v2 `upload`, waits for upload completion, then calls `publish`. The Firefox manifest has the persistent Gecko ID `github-bookmarks@acf0x.github.com`; the Chrome item ID is stored in a repository variable.
+
+## One-time CI credentials
+
+Configure these repository variables in **Settings → Secrets and variables → Actions → Variables**:
+
+| Variable              | Value                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `CWS_PUBLISHER_ID`    | Publisher UUID from Chrome Web Store Developer Dashboard → Publisher settings       |
+| `CWS_EXTENSION_ID`    | Chrome extension ID from the item's Package tab                                     |
+| `GCP_WIF_PROVIDER`    | Full Google Cloud Workload Identity Provider resource name                          |
+| `GCP_SERVICE_ACCOUNT` | Google Cloud service account email granted access to the Chrome Web Store publisher |
+
+Configure these repository secrets in **Settings → Secrets and variables → Actions → Secrets**:
+
+| Secret           | Value                          |
+| ---------------- | ------------------------------ |
+| `AMO_JWT_ISSUER` | Mozilla Add-ons API JWT issuer |
+| `AMO_JWT_SECRET` | Mozilla Add-ons API JWT secret |
+
+For Chrome, enable Chrome Web Store API in a Google Cloud project, create a service account, add its email to the publisher's account settings, and establish GitHub Actions Workload Identity Federation restricted to this repository. Grant the GitHub principal permission to impersonate that service account. This avoids a persistent Google service-account key in GitHub. See [Google's Chrome service-account guide](https://developer.chrome.com/docs/webstore/service-accounts/) and [GitHub federation guide](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
+
+For Firefox, create API credentials in the [AMO developer credentials page](https://addons.mozilla.org/en-US/developers/addon/api/key/) and add them as GitHub secrets. Never commit tokens, JWT secrets, access tokens, or service-account JSON to this repository or release assets.
+
+If the store credentials are absent, package checks still run, but the corresponding submission job fails visibly. Rotate credentials in the two stores and update GitHub secrets if they are exposed or revoked.

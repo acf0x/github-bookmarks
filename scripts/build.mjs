@@ -1,6 +1,10 @@
 import { build } from "esbuild";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
+await Promise.all([
+  rm("dist", { recursive: true, force: true }),
+  rm("dist-firefox", { recursive: true, force: true }),
+]);
 await mkdir("dist", { recursive: true });
 await build({
   entryPoints: {

@@ -1,0 +1,147 @@
+name: Store release
+
+on:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+concurrency:
+  group: store-release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Verify release tag and source branch
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node scripts/verify-release.mjs "$RELEASE_TAG"
+          git fetch origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Verify versions on pull requests and manual runs
+        if: github.event_name != 'release'
+        run: node scripts/verify-release.mjs
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:browser
+      - run: npx web-ext lint --source-dir dist-firefox
+      - name: Package store artifacts
+        if: github.event_name == 'release'
+        env:
+          RELEASE_VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          version="${RELEASE_VERSION#v}"
+          mkdir -p release
+          (cd dist && zip -qr "../release/github-bookmarks-chrome-${version}.zip" .)
+          (cd dist-firefox && zip -qr "../release/github-bookmarks-firefox-${version}.zip" .)
+          git archive --format=zip --output="release/github-bookmarks-source-${version}.zip" HEAD -- README.md SOURCE_BUILD.md LICENSE package.json package-lock.json manifest.json src scripts icons _locales third_party THIRD_PARTY_NOTICES.md
+          unzip -p "release/github-bookmarks-chrome-${version}.zip" manifest.json | node -e 'let s="";process.stdin.on("data",x=>s+=x).on("end",()=>{if(JSON.parse(s).version!==process.argv[1])process.exit(1)})' "$version"
+          unzip -p "release/github-bookmarks-firefox-${version}.zip" manifest.json | node -e 'let s="";process.stdin.on("data",x=>s+=x).on("end",()=>{if(JSON.parse(s).version!==process.argv[1])process.exit(1)})' "$version"
+          sha256sum release/*.zip
+      - name: Create Mozilla release metadata
+        if: github.event_name == 'release'
+        run: node scripts/amo-metadata.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release'
+        with:
+          name: store-packages
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  attach:
+    if: github.event_name == 'release'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+          path: release
+      - name: Attach packages to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" release/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+
+  firefox:
+    if: github.event_name == 'release'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+          path: release
+      - run: npm ci
+      - name: Submit to Firefox Add-ons
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET"
+          version="${RELEASE_TAG#v}"
+          mkdir -p packaged-firefox
+          unzip -q "release/github-bookmarks-firefox-${version}.zip" -d packaged-firefox
+          npx web-ext sign --source-dir packaged-firefox --artifacts-dir signed --channel listed --approval-timeout 0 --amo-metadata release/amo-metadata.json --upload-source-code "release/github-bookmarks-source-${version}.zip"
+
+  chrome:
+    if: github.event_name == 'release'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+          path: release
+      - name: Authenticate to Google Cloud
+        id: google-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Submit to Chrome Web Store
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          RELEASE_VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          export RELEASE_VERSION="${RELEASE_VERSION#v}"
+          node scripts/publish-chrome.mjs
