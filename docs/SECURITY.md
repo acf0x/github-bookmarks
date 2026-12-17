@@ -1,5 +1,7 @@
 # Security and permissions
 
+The extension is disabled in private browsing windows (`incognito: "not_allowed"`). Its privacy policy is in [PRIVACY.md](../PRIVACY.md).
+
 The extension holds repository identifiers in `chrome.storage.local` for the current browser profile. It does not sync them across devices or send them to a service. Private repository names can be sensitive; treat browser profile backups and screenshots accordingly. Uninstalling the extension or clearing its extension storage removes bookmarks unless the browser profile is separately backed up.
 
 ## Manifest permissions

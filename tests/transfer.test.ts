@@ -50,6 +50,49 @@ it("round-trips an export through parse and replace", () => {
   });
 });
 
+it("keeps legacy duplicate folders separate in an exported backup", () => {
+  const legacyFolders = [
+    { id: "one", name: "Infra" },
+    { id: "two", name: "Infra", icon: "cloud" },
+    { id: "three", name: "Infra (2)" },
+  ];
+  const saved = [
+    bookmark("https://github.com/acme/one", { folderId: "one" }),
+    bookmark("https://github.com/acme/two", { folderId: "two" }),
+    bookmark("https://github.com/acme/three", { folderId: "three" }),
+  ];
+  const exported = createBackup(saved, legacyFolders);
+  expect(exported.folders).toEqual([
+    "Infra",
+    { name: "Infra (3)", icon: "cloud" },
+    "Infra (2)",
+  ]);
+  const restored = applyBackup(
+    { bookmarks: [], folders: [] },
+    parseBackup(JSON.stringify(exported)),
+    "replace",
+  );
+  expect(restored.folders).toHaveLength(3);
+  expect(new Set(restored.bookmarks.map((item) => item.folderId)).size).toBe(3);
+});
+
+it("imports folder names without creating case-only duplicates", () => {
+  const parsed = parseBackup(
+    JSON.stringify({
+      folders: ["Infra", "infra"],
+      bookmarks: [{ url: "https://github.com/acme/tool", folder: "INFRA" }],
+    }),
+  );
+  expect(parsed.folders).toEqual([{ name: "Infra" }]);
+  const restored = applyBackup(
+    { bookmarks: [], folders: [] },
+    parsed,
+    "replace",
+  );
+  expect(restored.folders).toHaveLength(1);
+  expect(restored.bookmarks[0]?.folderId).toBe(restored.folders[0]?.id);
+});
+
 it("accepts hand written lists of URLs, bare arrays and implicit folders", () => {
   const plain = parseBackup(
     JSON.stringify([

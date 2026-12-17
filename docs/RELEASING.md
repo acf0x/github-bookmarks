@@ -1,5 +1,9 @@
 # Releasing
 
+For version 1.0.0, upload the Firefox ZIP to AMO for listing and signing. The local ZIP is unsigned until Mozilla accepts and signs it; it is not a permanent Firefox installation package. Publish `PRIVACY.md` at its documented public URL before submitting the Chrome listing.
+
+For store releases, build from a clean checkout and run `npm ci`, `npm run check`, `npm run test:browser`, and `npx web-ext lint --source-dir dist-firefox`. Package only the contents of `dist` and `dist-firefox`, with `manifest.json` at each archive root. The packages must contain `THIRD_PARTY_NOTICES.md` and `third_party/`. Mozilla also needs a separate source ZIP for every version, containing the source, lockfile, build script, assets, and build instructions. See [store submission](STORE_SUBMISSION.md). Verify archives contain no user profile, bookmarks JSON, screenshots, test fixtures, or credentials.
+
 Version 0.1.0 was published from `main` after [PR #1](https://github.com/acf0x/github-bookmarks/pull/1). The process remains manual; there is no release workflow or CI gate to change in this documentation update.
 
 1. Update the version in `package.json`, `manifest.json`, and the changelog for an actual product change. Keep the Chromium and generated Firefox manifest versions aligned.

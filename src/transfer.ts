@@ -50,27 +50,47 @@ export interface Collection {
   folders: Folder[];
 }
 
+const folderKey = (name: string): string => name.toLocaleLowerCase();
+
 export function createBackup(
   bookmarks: Bookmark[],
   folders: Folder[],
 ): BackupDocument {
-  const names = new Map(folders.map((folder) => [folder.id, folder.name]));
+  // Older versions allowed duplicate names. Assign distinct export names so a
+  // restore never silently merges their bookmarks or folder styles.
+  const used = new Set(
+    folders.map((folder) => folder.name.toLocaleLowerCase()),
+  );
+  const names = new Map<string, string>();
+  for (const folder of folders) {
+    let name = folder.name;
+    if (
+      names.size &&
+      [...names.values()].some(
+        (value) => value.toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    ) {
+      let suffix = 2;
+      do {
+        const tail = ` (${suffix++})`;
+        name = `${folder.name.slice(0, 100 - tail.length)}${tail}`;
+      } while (used.has(name.toLocaleLowerCase()));
+    }
+    used.add(name.toLocaleLowerCase());
+    names.set(folder.id, name);
+  }
   return {
     version: 1,
-    folders: [
-      ...new Map(
-        folders.map((folder) => [
-          folder.name,
-          folder.icon || folder.color
-            ? {
-                name: folder.name,
-                ...(folder.icon ? { icon: folder.icon } : {}),
-                ...(folder.color ? { color: folder.color } : {}),
-              }
-            : folder.name,
-        ]),
-      ).values(),
-    ],
+    folders: folders.map((folder) => {
+      const name = names.get(folder.id) ?? folder.name;
+      return folder.icon || folder.color
+        ? {
+            name,
+            ...(folder.icon ? { icon: folder.icon } : {}),
+            ...(folder.color ? { color: folder.color } : {}),
+          }
+        : name;
+    }),
     bookmarks: bookmarks.map((item) => {
       const folder = item.folderId ? names.get(item.folderId) : undefined;
       return {
@@ -155,9 +175,10 @@ export function parseBackup(json: string): ParsedBackup {
         : {};
     const icon = style(fields.icon, normalizeIcon, "importBadIcon", where);
     const color = style(fields.color, normalizeColor, "importBadColor", where);
-    folders.set(name, {
-      ...folders.get(name),
-      name,
+    const key = folderKey(name);
+    folders.set(key, {
+      ...folders.get(key),
+      name: folders.get(key)?.name ?? name,
       ...(icon ? { icon } : {}),
       ...(color ? { color } : {}),
     });
@@ -185,11 +206,13 @@ export function parseBackup(json: string): ParsedBackup {
       (typeof folder === "string" && !folder.trim())
         ? undefined
         : folderName(folder, `${where}.folder`);
-    if (name && !folders.has(name)) folders.set(name, { name });
+    if (name && !folders.has(folderKey(name)))
+      folders.set(folderKey(name), { name });
+    const canonicalName = name ? folders.get(folderKey(name))?.name : undefined;
     bookmarks.push({
       repo,
       ...(label ? { label } : {}),
-      ...(name ? { folder: name } : {}),
+      ...(canonicalName ? { folder: canonicalName } : {}),
       ...(typeof fields.addedAt === "number" &&
       Number.isFinite(fields.addedAt) &&
       fields.addedAt >= 0
@@ -212,12 +235,15 @@ export function applyBackup(
   newId: () => string = () => crypto.randomUUID(),
 ): Collection {
   const reusable = new Map(
-    current.folders.map((folder) => [folder.name, folder]),
+    current.folders.map((folder) => [folderKey(folder.name), folder]),
   );
   const folders = mode === "merge" ? [...current.folders] : [];
-  const byName = new Map(folders.map((folder) => [folder.name, folder.id]));
+  const byName = new Map(
+    folders.map((folder) => [folderKey(folder.name), folder.id]),
+  );
   const ensureFolder = (name: string, look?: BackupFolder): string => {
-    const known = byName.get(name);
+    const key = folderKey(name);
+    const known = byName.get(key);
     if (known) {
       if (look && (look.icon || look.color))
         folders.forEach((folder, index) => {
@@ -230,7 +256,7 @@ export function applyBackup(
         });
       return known;
     }
-    const previous = reusable.get(name);
+    const previous = reusable.get(key);
     const id = previous?.id ?? newId();
     folders.push({
       id,
@@ -239,7 +265,7 @@ export function applyBackup(
       ...(look?.color ? { color: look.color } : {}),
       ...(previous?.collapsed ? { collapsed: true } : {}),
     });
-    byName.set(name, id);
+    byName.set(key, id);
     return id;
   };
   for (const entry of parsed.folders) ensureFolder(entry.name, entry);

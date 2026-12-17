@@ -27,6 +27,7 @@ const context = await chromium.launchPersistentContext(profile, {
   executablePath: chromium.executablePath(),
   headless: true,
   locale: "en-US",
+  viewport: { width: 1280, height: 800 },
   args: [
     "--lang=en-US",
     `--disable-extensions-except=${extension}`,

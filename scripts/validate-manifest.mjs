@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 
 const manifest = JSON.parse(await readFile("dist/manifest.json", "utf8"));
+const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, "0.3.0");
+assert.equal(manifest.version, packageJson.version);
+assert.equal(manifest.incognito, "not_allowed");
 assert.equal(manifest.minimum_chrome_version, "123");
 assert.deepEqual(manifest.permissions.sort(), ["scripting", "storage"]);
 assert.deepEqual(manifest.host_permissions, ["https://github.com/*"]);
@@ -23,6 +25,12 @@ for (const [size, file] of Object.entries(manifest.icons)) {
 }
 for (const dir of ["dist", "dist-firefox"]) {
   const base = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
+  for (const file of [
+    "THIRD_PARTY_NOTICES.md",
+    "third_party/LUCIDE_LICENSE.txt",
+    "third_party/TABLER_LICENSE.txt",
+  ])
+    assert.equal((await stat(`${dir}/${file}`)).isFile(), true);
   assert.equal(base.default_locale, "en");
   const messages = {};
   for (const locale of ["en", "es"])
@@ -42,6 +50,8 @@ const firefox = JSON.parse(
   await readFile("dist-firefox/manifest.json", "utf8"),
 );
 assert.equal(firefox.manifest_version, 3);
+assert.equal(firefox.version, packageJson.version);
+assert.equal(firefox.incognito, "not_allowed");
 assert.deepEqual(firefox.background, { scripts: ["background.js"] });
 assert.equal(
   firefox.browser_specific_settings.gecko.strict_min_version,
